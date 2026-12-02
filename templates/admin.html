@@ -804,65 +804,108 @@
             treeContainer.innerHTML = '';
             editTreeContainer.innerHTML = '';
 
-            for (const [categoryName, subcategories] of Object.entries(config)) {
-                
-                let catHtmlCreate = `
-                <div class="mb-3 category-wrapper">
-                    <div class="d-flex align-items-center mb-2">
-                        <input type="checkbox" class="form-check-input me-2 cat-master-chk-create">
-                        <h6 class="fw-bold text-primary mb-0">${categoryName}</h6>
-                    </div>
-                    <div class="ps-3 border-start">`;
-                    
-                let catHtmlEdit = `
-                <div class="mb-3 category-wrapper">
-                    <div class="d-flex align-items-center mb-2">
-                        <input type="checkbox" class="form-check-input me-2 cat-master-chk-edit">
-                        <h6 class="fw-bold text-primary mb-0">${categoryName}</h6>
-                    </div>
-                    <div class="ps-3 border-start">`;
-                
-                for (const [subName, layers] of Object.entries(subcategories)) {
-                    
-                    catHtmlCreate += `
-                    <div class="sub-group-wrapper">
-                        <div class="d-flex align-items-center mt-2 mb-1">
-                            <input type="checkbox" class="form-check-input me-2 sub-master-chk-create">
-                            <div class="fw-bold small text-secondary">${subName}</div>
-                        </div>
-                        <div class="ps-2">`;
+            let chkCounter = 0; // Для уникальных ID
+
+            // Рекурсивный сборщик дерева слоев для админки
+            function buildAdminTree(node, isEdit) {
+                let html = '';
+                for (const [name, value] of Object.entries(node)) {
+                    if (Array.isArray(value)) {
+                        // Это конечный слой (массив айдишников)
+                        chkCounter++;
+                        const vectorId = value[0];
+                        const chkClass = isEdit ? 'edit-layer-cb' : 'admin-layer-chk';
+                        const idPrefix = isEdit ? 'edit_adm_' : 'adm_cr_';
                         
-                    catHtmlEdit += `
-                    <div class="sub-group-wrapper">
-                        <div class="d-flex align-items-center mt-2 mb-1">
-                            <input type="checkbox" class="form-check-input me-2 sub-master-chk-edit">
-                            <div class="fw-bold small text-secondary">${subName}</div>
-                        </div>
-                        <div class="ps-2">`;
-                    
-                    for (const [layerName, ids] of Object.entries(layers)) {
-                        
-                        catHtmlCreate += `
+                        html += `
                         <div class="form-check mb-1 layer-item-container">
-                            <input class="form-check-input admin-layer-chk" type="checkbox" value='${JSON.stringify(ids)}' id="adm_cr_${ids[0]}">
-                            <label class="form-check-label small" for="adm_cr_${ids[0]}">${layerName}</label>
+                            <input class="form-check-input ${chkClass}" type="checkbox" value='${JSON.stringify(value)}' id="${idPrefix}${vectorId}_${chkCounter}">
+                            <label class="form-check-label small" for="${idPrefix}${vectorId}_${chkCounter}">${name}</label>
                         </div>`;
-                        
-                        catHtmlEdit += `
-                        <div class="form-check mb-1 layer-item-container">
-                            <input class="form-check-input edit-layer-cb" type="checkbox" value='${JSON.stringify(ids)}' id="edit_adm_${ids[0]}">
-                            <label class="form-check-label small" for="edit_adm_${ids[0]}">${layerName}</label>
-                        </div>`;
+                    } else if (typeof value === 'object') {
+                        // Это вложенная папка (проваливаемся внутрь)
+                        const subHtml = buildAdminTree(value, isEdit);
+                        if (subHtml.trim() !== '') {
+                            html += `
+                            <div class="mb-2 folder-wrapper">
+                                <div class="d-flex align-items-center mb-1">
+                                    <input type="checkbox" class="form-check-input me-2 folder-master-chk" style="cursor: pointer;">
+                                    <div class="fw-bold small text-secondary">${name}</div>
+                                </div>
+                                <div class="ps-3 border-start ms-1">
+                                    ${subHtml}
+                                </div>
+                            </div>`;
+                        }
                     }
-                    catHtmlCreate += `</div></div>`;
-                    catHtmlEdit += `</div></div>`;
                 }
-                catHtmlCreate += `</div></div>`;
-                catHtmlEdit += `</div></div>`;
-                
-                treeContainer.insertAdjacentHTML('beforeend', catHtmlCreate);
-                editTreeContainer.insertAdjacentHTML('beforeend', catHtmlEdit);
+                return html;
             }
+
+            // Сборка корневых категорий
+            for (const [categoryName, subcategories] of Object.entries(config)) {
+                const subHtmlCreate = buildAdminTree(subcategories, false);
+                const subHtmlEdit = buildAdminTree(subcategories, true);
+                
+                if (subHtmlCreate.trim() !== '') {
+                    treeContainer.insertAdjacentHTML('beforeend', `
+                    <div class="mb-3 category-wrapper">
+                        <div class="d-flex align-items-center mb-2">
+                            <input type="checkbox" class="form-check-input me-2 cat-master-chk" style="cursor: pointer;">
+                            <h6 class="fw-bold text-primary mb-0">${categoryName}</h6>
+                        </div>
+                        <div class="ps-3 border-start border-primary border-opacity-25 ms-1">
+                            ${subHtmlCreate}
+                        </div>
+                    </div>`);
+                }
+                
+                if (subHtmlEdit.trim() !== '') {
+                    editTreeContainer.insertAdjacentHTML('beforeend', `
+                    <div class="mb-3 category-wrapper">
+                        <div class="d-flex align-items-center mb-2">
+                            <input type="checkbox" class="form-check-input me-2 cat-master-chk" style="cursor: pointer;">
+                            <h6 class="fw-bold text-primary mb-0">${categoryName}</h6>
+                        </div>
+                        <div class="ps-3 border-start border-primary border-opacity-25 ms-1">
+                            ${subHtmlEdit}
+                        </div>
+                    </div>`);
+                }
+            }
+
+            // Универсальная логика выделения чекбоксов
+            function bindTreeLogic(containerId, selectAllId) {
+                const container = document.getElementById(containerId);
+                const selectAllBtn = document.getElementById(selectAllId);
+                
+                // Кнопка "Выбрать всё"
+                if (selectAllBtn) {
+                    selectAllBtn.addEventListener('change', (e) => {
+                        container.querySelectorAll('input[type="checkbox"]').forEach(chk => chk.checked = e.target.checked);
+                    });
+                }
+
+                // Клик по любой папке (Делегирование событий)
+                container.addEventListener('change', (e) => {
+                    if (e.target.classList.contains('cat-master-chk') || e.target.classList.contains('folder-master-chk')) {
+                        const wrapper = e.target.closest('.category-wrapper') || e.target.closest('.folder-wrapper');
+                        if (wrapper) {
+                            wrapper.querySelectorAll('input[type="checkbox"]').forEach(chk => {
+                                chk.checked = e.target.checked;
+                            });
+                        }
+                    }
+                });
+            }
+
+            bindTreeLogic('adminLayersTree', 'selectAllCreateLayers');
+            bindTreeLogic('editAdminLayersTree', 'selectAllEditLayers');
+
+        } catch (e) {
+            document.getElementById('adminLayersTree').innerHTML = '<div class="text-danger">Ошибка загрузки конфигурации слоев</div>';
+            document.getElementById('editAdminLayersTree').innerHTML = '<div class="text-danger">Ошибка загрузки конфигурации слоев</div>';
+        }
 
             function bindTreeLogic(containerId, masterBtnId, catClass, subClass, itemClass) {
                 const container = document.getElementById(containerId);
