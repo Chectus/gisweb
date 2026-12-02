@@ -97,7 +97,7 @@ function showForbiddenToast(layerName) {
     setTimeout(() => { if (toastContainer.lastChild) toastContainer.lastChild.remove(); }, 4000);
 }
 
-// Асинхронное формирование структуры слоев на основе серверной конфигурации
+// Асинхронное формирование структуры слоев (с поддержкой бесконечной вложенности)
 async function initDynamicLayers() {
     try {
         const response = await fetch('/api/layers_config');
@@ -109,103 +109,101 @@ async function initDynamicLayers() {
         container.innerHTML = ''; 
 
         let folderIndex = 0;
+        let chkIndex = 0;
 
-        for (const [categoryName, subcategories] of Object.entries(config)) {
-            folderIndex++;
-            const folderId = `dyn_folder_${folderIndex}`;
-            
-            let categoryHtmlContent = "";
-            let hasAnyLayerInCategory = false; 
-
-            for (const [subName, layers] of Object.entries(subcategories)) {
-                let subcategoryHtmlContent = "";
-                let hasAnyLayerInSub = false; 
-
-                for (const [layerName, ids] of Object.entries(layers)) {
-                    const vectorId = ids[0];
-                    const rasterId = ids[1] || ids[0];
-                    const chkId = `chk_${rasterId}`;
+        // Рекурсивный сборщик HTML-меню
+        function buildHtml(node, level, isRoot) {
+            let html = '';
+            for (const [name, value] of Object.entries(node)) {
+                if (Array.isArray(value)) {
+                    // Это конечный слой: [vectorId, rasterId, zIndex, isCluster]
+                    const vectorId = value[0];
+                    const rasterId = value[1] || value[0];
                     
+                    // Читаем z-index из JSON (дефолт: 10)
+                    const layerZIndex = value[2] !== undefined ? value[2] : 10;
+                    // Читаем кластеризацию из JSON
+                    const forceCluster = value[3] === true; 
+                    
+                    const chkId = `chk_${rasterId}_${++chkIndex}`;
+
+                    // --- Валидация прав доступа (RBAC) ---
                     let allowed = [];
                     let isAllAllowed = false;
-                    
                     if (typeof userAllowedLayers !== 'undefined') {
-                        if (userAllowedLayers === "*") {
-                            isAllAllowed = true;
-                        } else if (Array.isArray(userAllowedLayers)) {
-                            if (userAllowedLayers.includes("*")) {
-                                isAllAllowed = true;
-                            } else {
-                                allowed = userAllowedLayers;
-                            }
+                        if (userAllowedLayers === "*") isAllAllowed = true;
+                        else if (Array.isArray(userAllowedLayers)) {
+                            if (userAllowedLayers.includes("*")) isAllAllowed = true;
+                            else allowed = userAllowedLayers;
                         } else if (typeof userAllowedLayers === 'string') {
                             try {
                                 const parsed = JSON.parse(userAllowedLayers);
-                                if (parsed === "*" || (Array.isArray(parsed) && parsed.includes("*"))) {
-                                    isAllAllowed = true;
-                                } else if (Array.isArray(parsed)) {
-                                    allowed = parsed;
-                                }
+                                if (parsed === "*" || (Array.isArray(parsed) && parsed.includes("*"))) isAllAllowed = true;
+                                else if (Array.isArray(parsed)) allowed = parsed;
                             } catch(e) {}
                         }
                     }
-
                     const isAllowed = isAllAllowed || allowed.includes(rasterId) || allowed.includes(vectorId);
 
                     if (isAllowed) {
-                        hasAnyLayerInSub = true;
-                        hasAnyLayerInCategory = true;
-                        
-                        // Маркировка точечных слоев для инициализации алгоритмов кластеризации
-                        const isPointLayer = layerName.includes('Населённые пункты') || 
-                                             layerName.includes('Месторождения') || 
-                                             layerName.includes('Рудопроявления') || 
-                                             layerName.includes('Пункты минерализации');
-                                             
+                        // Если в JSON флаг не передан, делаем старую fallback-проверку по имени
+                        const isPointLayer = forceCluster || name.includes('Населённые пункты') || name.includes('Месторождения') || name.includes('Рудопроявления') || name.includes('Пункты минерализации');
                         const delta = isPointLayer ? 5000 : 1000;
                         
-                        dynamicQueryQueue.push({ chkId: chkId, vectorId: vectorId, delta: delta, name: layerName });
+                        dynamicQueryQueue.push({ chkId: chkId, vectorId: vectorId, delta: delta, name: name });
 
-                        subcategoryHtmlContent += `
+                        html += `
                         <div class="form-check layer-item d-flex align-items-center">
-                            <input class="form-check-input dyn-layer-chk" type="checkbox" id="${chkId}" data-vector="${vectorId}" data-raster="${rasterId}" data-name="${layerName}" data-hybrid="${isPointLayer}">
-                            <label class="form-check-label w-100" for="${chkId}">${layerName}</label>
-                            <button class="btn btn-sm btn-link p-0 ms-auto text-secondary attr-btn" title="Таблица атрибутов" data-vid="${vectorId}" data-lname="${layerName}">
+                            <input class="form-check-input dyn-layer-chk" type="checkbox" id="${chkId}" data-vector="${vectorId}" data-raster="${rasterId}" data-name="${name}" data-hybrid="${isPointLayer}" data-zindex="${layerZIndex}">
+                            <label class="form-check-label w-100" for="${chkId}">${name}</label>
+                            <button class="btn btn-sm btn-link p-0 ms-auto text-secondary attr-btn" title="Таблица атрибутов" data-vid="${vectorId}" data-lname="${name}">
                                 <i class="bi bi-table"></i>
                             </button>
                         </div>`;
                     }
-                }
-
-                if (hasAnyLayerInSub) {
-                    categoryHtmlContent += `
-                    <div class="fw-bold mt-2 mb-1 ms-2 small text-secondary d-flex align-items-center">
-                        <input type="checkbox" class="form-check-input me-2 mb-0 sub-master-checkbox" style="margin-top: 0; margin-left: -15px; cursor: pointer;" title="Выбрать подгруппу">
-                        ${subName}
-                    </div>` + subcategoryHtmlContent;
+                } else if (typeof value === 'object') {
+                    // Это папка (рекурсивный провал внутрь)
+                    const subHtml = buildHtml(value, level + 1, false);
+                    
+                    if (subHtml.trim() !== '') {
+                        if (isRoot) {
+                            folderIndex++;
+                            const currentFolderId = `dyn_folder_${folderIndex}`;
+                            html += `
+                            <div class="border rounded-3 bg-light p-2 mb-2">
+                                <div class="d-flex align-items-center w-100">
+                                    <input type="checkbox" class="form-check-input ms-2 me-2 folder-master-checkbox" checked style="cursor: pointer;" title="Включить/скрыть папку">
+                                    <button class="btn btn-link btn-sm text-start d-flex justify-content-between align-items-center text-decoration-none fw-bold text-dark ps-2" type="button" data-bs-toggle="collapse" data-bs-target="#${currentFolderId}" style="flex-grow: 1;">
+                                        <span><i class="bi bi-folder2-open me-2" style="color: var(--geo-main);"></i>${name}</span>
+                                        <i class="bi bi-chevron-down small text-muted toggle-arrow"></i>
+                                    </button>
+                                </div>
+                                <div id="${currentFolderId}" class="accordion-collapse collapse">
+                                    <div class="accordion-body p-2 d-flex flex-column gap-1">
+                                        ${subHtml}
+                                    </div>
+                                </div>
+                            </div>`;
+                        } else {
+                            html += `
+                            <div class="subfolder-container">
+                                <div class="fw-bold mt-2 mb-1 ms-2 small text-secondary d-flex align-items-center">
+                                    <input type="checkbox" class="form-check-input me-2 mb-0 sub-master-checkbox" style="margin-top: 0; margin-left: -15px; cursor: pointer;" title="Выбрать подгруппу">
+                                    ${name}
+                                </div>
+                                <div class="ms-3 border-start border-2 border-opacity-25 ps-2 mb-2">
+                                    ${subHtml}
+                                </div>
+                            </div>`;
+                        }
+                    }
                 }
             }
-
-            if (hasAnyLayerInCategory) {
-                let html = `
-                <div class="border rounded-3 bg-light p-2 mb-2">
-                    <div class="d-flex align-items-center w-100">
-                        <input type="checkbox" class="form-check-input ms-2 me-2 folder-master-checkbox" checked style="cursor: pointer;" title="Включить/скрыть папку">
-                        <button class="btn btn-link btn-sm text-start d-flex justify-content-between align-items-center text-decoration-none fw-bold text-dark ps-2" type="button" data-bs-toggle="collapse" data-bs-target="#${folderId}" style="flex-grow: 1;">
-                            <span><i class="bi bi-folder2-open me-2" style="color: var(--geo-main);"></i>${categoryName}</span>
-                            <i class="bi bi-chevron-down small text-muted toggle-arrow"></i>
-                        </button>
-                    </div>
-                    <div id="${folderId}" class="accordion-collapse collapse">
-                        <div class="accordion-body p-2 d-flex flex-column gap-1">
-                            ${categoryHtmlContent}
-                        </div>
-                    </div>
-                </div>`;
-                container.insertAdjacentHTML('beforeend', html);
-            }
+            return html;
         }
 
+        // Запуск сборки с корня конфига
+        container.innerHTML = buildHtml(config, 1, true);
         bindDynamicLogic();
 
     } catch (error) {
@@ -213,7 +211,7 @@ async function initDynamicLayers() {
     }
 }
 
-// Регистрация слушателей событий для динамически сгенерированного дерева слоев
+// Регистрация слушателей (Адаптировано под бесконечную вложенность)
 function bindDynamicLogic() {
     
     document.querySelectorAll('.folder-master-checkbox').forEach(master => {
@@ -227,19 +225,18 @@ function bindDynamicLogic() {
         });
     });
 
+    // Новый, более надежный обработчик выбора подпапок
     document.querySelectorAll('.sub-master-checkbox').forEach(sub => {
         sub.addEventListener('change', (e) => {
             const isChecked = e.target.checked;
-            let nextEl = e.target.parentElement.nextElementSibling;
-            while (nextEl && !nextEl.classList.contains('fw-bold')) {
-                if (nextEl.classList.contains('layer-item')) {
-                    const chk = nextEl.querySelector('.dyn-layer-chk');
-                    if (chk && chk.checked !== isChecked) {
+            const container = e.target.closest('.subfolder-container');
+            if (container) {
+                container.querySelectorAll('.dyn-layer-chk').forEach(chk => {
+                    if (chk.checked !== isChecked) {
                         chk.checked = isChecked;
                         chk.dispatchEvent(new Event('change'));
                     }
-                }
-                nextEl = nextEl.nextElementSibling;
+                });
             }
         });
     });
@@ -249,10 +246,13 @@ function bindDynamicLogic() {
         const vectorId = chk.getAttribute('data-vector');
         const layerName = chk.getAttribute('data-name');
         const isHybrid = chk.getAttribute('data-hybrid') === 'true';
+        // Берем z-index из HTML, куда его заботливо положил наш сборщик
+        const layerZIndex = parseInt(chk.getAttribute('data-zindex'));
+        
         const switchZoom = 9;
         
         const tmsLayer = L.tileLayer(`${nextgisBaseUrl}/api/component/render/tile?resource=${rasterId}&nd=204&z={z}&x={x}&y={y}`, {
-            transparent: true, format: 'image/png', noWrap: true, zIndex: isHybrid ? 70 : 10
+            transparent: true, format: 'image/png', noWrap: true, zIndex: layerZIndex
         });
 
         let clusterGroup = null;
@@ -262,7 +262,6 @@ function bindDynamicLogic() {
             clusterGroup = L.markerClusterGroup({ maxClusterRadius: 50 });
         }
 
-        // Асинхронная выгрузка GeoJSON для формирования клиентских кластеров
         async function loadHybridVector() {
             if (isVectorLoaded || !isHybrid) return;
             try {
@@ -294,7 +293,6 @@ function bindDynamicLogic() {
             }
         }
 
-        // Маршрутизация рендеринга (Растр/Кластер) в зависимости от уровня масштабирования
         function updateVisibility() {
             if (!(chk.checked && isFolderChecked(chk))) {
                 if (map.hasLayer(tmsLayer)) map.removeLayer(tmsLayer);
@@ -321,7 +319,6 @@ function bindDynamicLogic() {
         if (isHybrid) map.on('zoomend', updateVisibility);
     });
     
-    // Запрос атрибутивной таблицы слоя
     document.querySelectorAll('.attr-btn').forEach(btn => {
         btn.addEventListener('click', async (e) => {
             e.preventDefault();
