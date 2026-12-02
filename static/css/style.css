@@ -923,3 +923,29 @@ body.dark-theme code {
 body.dark-theme .btn-close {
     filter: invert(1) grayscale(100%) brightness(200%);
 }
+
+/* --- Адаптация боковой панели под глубокую вложенность --- */
+
+/* Уменьшаем отступ слева для каждой подпапки */
+.subfolder-container {
+    margin-left: 0.25rem !important; /* Было слишком широко, делаем компактнее */
+}
+
+/* Уменьшаем отступ у самой линии (дерева), которая идет слева */
+.subfolder-container .border-start {
+    margin-left: 0.5rem !important;
+    padding-left: 0.5rem !important;
+}
+
+/* Делаем текст слоев чуть компактнее и запрещаем перенос слов по середине */
+.dyn-layer-chk + label {
+    font-size: 0.85rem;
+    line-height: 1.2;
+    word-break: break-word; /* Чтобы длинные слова переносились адекватно */
+}
+
+/* Делаем саму боковую панель чуть шире, раз уж там такие длинные названия */
+#layersSidebar {
+    width: 400px; /* Увеличиваем базовую ширину панели (было около 300-350px) */
+    max-width: 90vw; /* Чтобы на мобилках не вылезала за экран */
+}
