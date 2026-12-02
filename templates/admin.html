@@ -749,7 +749,7 @@
     <!-- Скрипт: Инициализация деревьев слоев, логика ролей (RBAC) и управление пользователями -->
     <script>
     document.addEventListener("DOMContentLoaded", async () => {
-        
+
         function toggleLayersByRole(roleValue, treeId, noticeId, selectAllWrapId) {
             const treeEl = document.getElementById(treeId);
             const noticeEl = document.getElementById(noticeId);
@@ -795,35 +795,33 @@
             });
         }
 
+        // === БЛОК ГЕНЕРАЦИИ ДЕРЕВА ===
         try {
             const response = await fetch('/api/layers_config');
             const config = await response.json();
-            
+
             const treeContainer = document.getElementById('adminLayersTree');
             const editTreeContainer = document.getElementById('editAdminLayersTree');
             treeContainer.innerHTML = '';
             editTreeContainer.innerHTML = '';
 
-            let chkCounter = 0; // Для уникальных ID
+            let chkCounter = 0;
 
-            // Рекурсивный сборщик дерева слоев для админки
             function buildAdminTree(node, isEdit) {
                 let html = '';
                 for (const [name, value] of Object.entries(node)) {
                     if (Array.isArray(value)) {
-                        // Это конечный слой (массив айдишников)
                         chkCounter++;
                         const vectorId = value[0];
                         const chkClass = isEdit ? 'edit-layer-cb' : 'admin-layer-chk';
                         const idPrefix = isEdit ? 'edit_adm_' : 'adm_cr_';
-                        
+
                         html += `
                         <div class="form-check mb-1 layer-item-container">
                             <input class="form-check-input ${chkClass}" type="checkbox" value='${JSON.stringify(value)}' id="${idPrefix}${vectorId}_${chkCounter}">
                             <label class="form-check-label small" for="${idPrefix}${vectorId}_${chkCounter}">${name}</label>
                         </div>`;
-                    } else if (typeof value === 'object') {
-                        // Это вложенная папка (проваливаемся внутрь)
+                    } else if (typeof value === 'object' && value !== null) {
                         const subHtml = buildAdminTree(value, isEdit);
                         if (subHtml.trim() !== '') {
                             html += `
@@ -842,11 +840,10 @@
                 return html;
             }
 
-            // Сборка корневых категорий
             for (const [categoryName, subcategories] of Object.entries(config)) {
                 const subHtmlCreate = buildAdminTree(subcategories, false);
                 const subHtmlEdit = buildAdminTree(subcategories, true);
-                
+
                 if (subHtmlCreate.trim() !== '') {
                     treeContainer.insertAdjacentHTML('beforeend', `
                     <div class="mb-3 category-wrapper">
@@ -859,7 +856,7 @@
                         </div>
                     </div>`);
                 }
-                
+
                 if (subHtmlEdit.trim() !== '') {
                     editTreeContainer.insertAdjacentHTML('beforeend', `
                     <div class="mb-3 category-wrapper">
@@ -874,19 +871,16 @@
                 }
             }
 
-            // Универсальная логика выделения чекбоксов
             function bindTreeLogic(containerId, selectAllId) {
                 const container = document.getElementById(containerId);
                 const selectAllBtn = document.getElementById(selectAllId);
-                
-                // Кнопка "Выбрать всё"
+
                 if (selectAllBtn) {
                     selectAllBtn.addEventListener('change', (e) => {
                         container.querySelectorAll('input[type="checkbox"]').forEach(chk => chk.checked = e.target.checked);
                     });
                 }
 
-                // Клик по любой папке (Делегирование событий)
                 container.addEventListener('change', (e) => {
                     if (e.target.classList.contains('cat-master-chk') || e.target.classList.contains('folder-master-chk')) {
                         const wrapper = e.target.closest('.category-wrapper') || e.target.closest('.folder-wrapper');
@@ -903,108 +897,81 @@
             bindTreeLogic('editAdminLayersTree', 'selectAllEditLayers');
 
         } catch (e) {
+            console.error(e);
             document.getElementById('adminLayersTree').innerHTML = '<div class="text-danger">Ошибка загрузки конфигурации слоев</div>';
             document.getElementById('editAdminLayersTree').innerHTML = '<div class="text-danger">Ошибка загрузки конфигурации слоев</div>';
         }
 
-            function bindTreeLogic(containerId, masterBtnId, catClass, subClass, itemClass) {
-                const container = document.getElementById(containerId);
-                const masterBtn = document.getElementById(masterBtnId);
-                
-                if (masterBtn) {
-                    masterBtn.addEventListener('change', (e) => {
-                        container.querySelectorAll('input[type="checkbox"]').forEach(chk => chk.checked = e.target.checked);
+        // Создание пользователя
+        const apiCreateUserForm = document.getElementById('apiCreateUserForm');
+        if (apiCreateUserForm) {
+            apiCreateUserForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const btn = document.getElementById('btnCreateUser');
+                const alertBox = document.getElementById('adminAlertContainer');
+
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Создание...';
+                alertBox.innerHTML = '';
+
+                const selectedRole = document.getElementById('newRole').value;
+
+                let allowed_layers = "*";
+                if (selectedRole === 'viewer') {
+                    allowed_layers = [];
+                    document.querySelectorAll('.admin-layer-chk:checked').forEach(chk => {
+                        try {
+                            const ids = JSON.parse(chk.value);
+                            if (ids[0]) allowed_layers.push(ids[0]);
+                            if (ids[1]) allowed_layers.push(ids[1]);
+                        } catch(err) {}
                     });
                 }
 
-                container.querySelectorAll(`.${catClass}`).forEach(catChk => {
-                    catChk.addEventListener('change', (e) => {
-                        const wrapper = e.target.closest('.category-wrapper');
-                        wrapper.querySelectorAll('input[type="checkbox"]').forEach(chk => chk.checked = e.target.checked);
+                const payload = {
+                    username: document.getElementById('newUsername').value.trim(),
+                    full_name: document.getElementById('newFullName').value.trim(),
+                    email: document.getElementById('newEmail').value.trim(),
+                    password: document.getElementById('newPassword').value,
+                    role: selectedRole,
+                    expire_days: document.getElementById('newExpire').value,
+                    allowed_layers: allowed_layers
+                };
+
+                try {
+                    const response = await fetch('/admin/api/create_user', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
                     });
-                });
+                    const result = await response.json();
 
-                container.querySelectorAll(`.${subClass}`).forEach(subChk => {
-                    subChk.addEventListener('change', (e) => {
-                        const wrapper = e.target.closest('.sub-group-wrapper');
-                        wrapper.querySelectorAll(`.${itemClass}`).forEach(chk => chk.checked = e.target.checked);
-                    });
-                });
-            }
-
-            bindTreeLogic('adminLayersTree', 'selectAllCreateLayers', 'cat-master-chk-create', 'sub-master-chk-create', 'admin-layer-chk');
-            bindTreeLogic('editAdminLayersTree', 'selectAllEditLayers', 'cat-master-chk-edit', 'sub-master-chk-edit', 'edit-layer-cb');
-
-        } catch (e) {
-            document.getElementById('adminLayersTree').innerHTML = '<div class="text-danger">Ошибка загрузки конфигурации слоев</div>';
-            document.getElementById('editAdminLayersTree').innerHTML = '<div class="text-danger">Ошибка загрузки конфигурации слоев</div>';
+                    if (response.ok) {
+                        const pwdInfo = result.temp_password && !payload.password 
+                            ? `<div class="font-monospace bg-white border p-2 rounded mt-2 text-dark">Сгенерированный пароль: <strong>${result.temp_password}</strong></div>` 
+                            : '';
+                        
+                        alertBox.innerHTML = `
+                            <div class="alert alert-success d-flex flex-column" role="alert">
+                                <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-2"></i>${result.message}</div>
+                                ${pwdInfo}
+                            </div>`;
+                        e.target.reset();
+                        toggleLayersByRole(document.getElementById('newRole').value, 'adminLayersTree', 'createAllLayersNotice', 'createLayersSelectAllWrap');
+                        setTimeout(() => window.location.reload(), 1200);
+                    } else {
+                        alertBox.innerHTML = `<div class="alert alert-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i>${result.message || 'Ошибка сервера'}</div>`;
+                    }
+                } catch (err) {
+                    alertBox.innerHTML = `<div class="alert alert-danger">Критическая ошибка сети.</div>`;
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Создать пользователя <i class="bi bi-arrow-right ms-2"></i>';
+                }
+            });
         }
 
-        // Создание пользователя (POST /admin/api/create_user)
-        document.getElementById('apiCreateUserForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btn = document.getElementById('btnCreateUser');
-            const alertBox = document.getElementById('adminAlertContainer');
-            
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Создание...';
-            alertBox.innerHTML = '';
-
-            const selectedRole = document.getElementById('newRole').value;
-
-            let allowed_layers = "*";
-            if (selectedRole === 'viewer') {
-                allowed_layers = [];
-                document.querySelectorAll('.admin-layer-chk:checked').forEach(chk => {
-                    const ids = JSON.parse(chk.value);
-                    allowed_layers.push(...ids);
-                });
-            }
-
-            const payload = {
-                username: document.getElementById('newUsername').value.trim(),
-                full_name: document.getElementById('newFullName').value.trim(),
-                email: document.getElementById('newEmail').value.trim(),
-                password: document.getElementById('newPassword').value,
-                role: selectedRole,
-                expire_days: document.getElementById('newExpire').value,
-                allowed_layers: allowed_layers
-            };
-
-            try {
-                const response = await fetch('/admin/api/create_user', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                const result = await response.json();
-
-                if (response.ok) {
-                    const pwdInfo = result.temp_password && !payload.password 
-                        ? `<div class="font-monospace bg-white border p-2 rounded mt-2 text-dark">Сгенерированный пароль: <strong>${result.temp_password}</strong></div>` 
-                        : '';
-                    
-                    alertBox.innerHTML = `
-                        <div class="alert alert-success d-flex flex-column" role="alert">
-                            <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-2"></i>${result.message}</div>
-                            ${pwdInfo}
-                        </div>`;
-                    e.target.reset();
-                    toggleLayersByRole(document.getElementById('newRole').value, 'adminLayersTree', 'createAllLayersNotice', 'createLayersSelectAllWrap');
-                    setTimeout(() => window.location.reload(), 1200);
-                } else {
-                    alertBox.innerHTML = `<div class="alert alert-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i>${result.message || 'Ошибка сервера'}</div>`;
-                }
-            } catch (err) {
-                alertBox.innerHTML = `<div class="alert alert-danger">Критическая ошибка сети. Проверьте консоль.</div>`;
-                console.error(err);
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = 'Создать пользователя <i class="bi bi-arrow-right ms-2"></i>';
-            }
-        });
-
-        // Редактирование пользователя (POST /admin/api/edit_user/<id>)
+        // Редактирование пользователя
         const editAlertBox = document.getElementById('editUserAlert');
         const editButtons = document.querySelectorAll('.edit-user-btn');
 
@@ -1020,7 +987,7 @@
                 
                 let layers = [];
                 try { layers = JSON.parse(this.getAttribute('data-layers')); } 
-                catch(e) { console.error('Ошибка парсинга ID слоев'); }
+                catch(e) {}
 
                 document.getElementById('editUserId').value = userId;
                 document.getElementById('editUserUsername').value = username;
@@ -1039,8 +1006,12 @@
                     if (isWildcard) {
                         cb.checked = true;
                     } else if (Array.isArray(layers)) {
-                        const cbIds = JSON.parse(cb.value);
-                        cb.checked = cbIds.some(id => layers.includes(id));
+                        try {
+                            const cbIds = JSON.parse(cb.value);
+                            cb.checked = cbIds.some(id => layers.includes(id));
+                        } catch(err) {
+                            cb.checked = false;
+                        }
                     } else {
                         cb.checked = false;
                     }
@@ -1048,59 +1019,58 @@
             });
         });
 
-        document.getElementById('editUserForm').addEventListener('submit', function(e) {
-            e.preventDefault(); 
-            
-            const userId = document.getElementById('editUserId').value;
-            const selectedRole = document.getElementById('editUserRole').value;
-            
-            let allowed_layers = "*";
-            if (selectedRole === 'viewer') {
-                allowed_layers = [];
-                document.querySelectorAll('.edit-layer-cb:checked').forEach(chk => {
-                    const ids = JSON.parse(chk.value);
-                    allowed_layers.push(...ids);
-                });
-            }
-
-            const payload = {
-                username: document.getElementById('editUserUsername').value.trim(),
-                full_name: document.getElementById('editUserFullName').value.trim(),
-                email: document.getElementById('editUserEmail').value.trim(),
-                password: document.getElementById('editUserPassword').value,
-                role: selectedRole,
-                expire_days: document.getElementById('editUserExpire').value,
-                allowed_layers: allowed_layers 
-            };
-
-            fetch(`/admin/api/edit_user/${userId}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            })
-            .then(response => response.json().then(data => ({ status: response.status, body: data })))
-            .then(result => {
-                if (result.status === 200) {
-                    editAlertBox.classList.remove('d-none', 'alert-danger');
-                    editAlertBox.classList.add('alert-success');
-                    editAlertBox.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i> ${result.body.message}`;
-                    setTimeout(() => window.location.reload(), 1000);
-                } else {
-                    editAlertBox.classList.remove('d-none', 'alert-success');
-                    editAlertBox.classList.add('alert-danger');
-                    editAlertBox.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i> ${result.body.message}`;
+        const editUserForm = document.getElementById('editUserForm');
+        if (editUserForm) {
+            editUserForm.addEventListener('submit', function(e) {
+                e.preventDefault(); 
+                
+                const userId = document.getElementById('editUserId').value;
+                const selectedRole = document.getElementById('editUserRole').value;
+                
+                let allowed_layers = "*";
+                if (selectedRole === 'viewer') {
+                    allowed_layers = [];
+                    document.querySelectorAll('.edit-layer-cb:checked').forEach(chk => {
+                        try {
+                            const ids = JSON.parse(chk.value);
+                            if (ids[0]) allowed_layers.push(ids[0]);
+                            if (ids[1]) allowed_layers.push(ids[1]);
+                        } catch(err) {}
+                    });
                 }
-            })
-            .catch(error => {
-                editAlertBox.classList.remove('d-none', 'alert-success');
-                editAlertBox.classList.add('alert-danger');
-                editAlertBox.innerHTML = `<i class="bi bi-wifi-off me-1"></i> Ошибка соединения с сервером`;
-                console.error('Fetch error:', error);
-            });
-        });
-    });
-    </script>
 
+                const payload = {
+                    username: document.getElementById('editUserUsername').value.trim(),
+                    full_name: document.getElementById('editUserFullName').value.trim(),
+                    email: document.getElementById('editUserEmail').value.trim(),
+                    password: document.getElementById('editUserPassword').value,
+                    role: selectedRole,
+                    expire_days: document.getElementById('editUserExpire').value,
+                    allowed_layers: allowed_layers 
+                };
+
+                fetch(`/admin/api/edit_user/${userId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                .then(response => response.json().then(data => ({ status: response.status, body: data })))
+                .then(result => {
+                    if (result.status === 200) {
+                        editAlertBox.classList.remove('d-none', 'alert-danger');
+                        editAlertBox.classList.add('alert-success');
+                        editAlertBox.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i> ${result.body.message}`;
+                        setTimeout(() => window.location.reload(), 1000);
+                    } else {
+                        editAlertBox.classList.remove('d-none', 'alert-success');
+                        editAlertBox.classList.add('alert-danger');
+                        editAlertBox.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i> ${result.body.message}`;
+                    }
+                }); // Закрывает .then(result => {
+            }); // Закрывает editUserForm.addEventListener
+        } // Закрывает if (editUserForm)
+    }); // Закрывает document.addEventListener
+    </script>
     <!-- Скрипт: Модуль CRM (Доска руководителя + Таймлайн Ганта) -->
     <script>
     document.addEventListener('DOMContentLoaded', () => {
