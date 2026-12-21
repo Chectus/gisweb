@@ -20,7 +20,16 @@ from flask_migrate import Migrate
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from sqlalchemy.orm.attributes import flag_modified
+import calendar
+from sqlalchemy import text
+from openpyxl import Workbook
+from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
+from openpyxl.utils import get_column_letter
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
+from task_manager_module import (
+    DEFAULT_POSITION, DEFAULT_DEPARTMENT, DEFAULT_BASE_ALLOWANCE,
+    repair_broken_download_name, get_complexity_label, init_crm_routes
+)
 
 # Активируем чтение скрытого файла .env
 load_dotenv()
@@ -227,6 +236,11 @@ NEXTGIS_LOCAL_URL = "http://127.0.0.1:8081" # Порт докера NextGIS
 
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'postgresql://geo_user:password@localhost:5432/geo_db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    'pool_pre_ping': True,
+    'pool_recycle': 280,
+    'pool_timeout': 20,
+}
 # --- НАСТРОЙКИ СЕССИЙ (ТАЙМ-АУТ 3 ЧАСА) ---
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=1) # Время жизни сессии ровно 1 часа
 app.config['SESSION_REFRESH_EACH_REQUEST'] = True             # Скользящее окно: каждый клик/запрос обновляет таймер
@@ -258,28 +272,28 @@ class User(db.Model):
     username = db.Column(db.String(50), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     email = db.Column(db.String(120), nullable=True)
-    
-    # Новые поля для отчетов и связей
-    full_name = db.Column(db.String(150), nullable=True) 
+
+    full_name = db.Column(db.String(150), nullable=True)
+    position = db.Column(db.String(150), nullable=True)         # Должность для рабочей карты
+    department = db.Column(db.String(100), nullable=True)       # Направление (Веб-ГИС, Геология, ML)
+    work_goal = db.Column(db.Text, nullable=True)               # Цель подразделения (опционально)
+    base_allowance = db.Column(db.Float, default=10400.0)       # Базовая сумма надбавки без РК и ДВ
+    avg_score = db.Column(db.Float, default=0.0)                # Кэш взвешенного среднего балла
     role_id = db.Column(db.Integer, db.ForeignKey('roles.id'), nullable=False)
-    has_all_layers = db.Column(db.Boolean, default=True) # Замена JSON "*"
-    
-    # Старые поля (оставляем для безопасности и 2FA)
-    expires_at = db.Column(db.DateTime, nullable=True) 
+    has_all_layers = db.Column(db.Boolean, default=True)
+
+    expires_at = db.Column(db.DateTime, nullable=True)
     current_2fa_code = db.Column(db.String(6), nullable=True)
     onboarding_state = db.Column(db.JSON, default=dict)
-    
-    # Связи (Relationships)
+
     specific_layers = db.relationship('UserLayer', backref='user', cascade="all, delete-orphan")
     trusted_devices = db.relationship('TrustedDevice', backref='user', lazy=True, cascade="all, delete-orphan")
     tasks_assigned = db.relationship('Task', foreign_keys='Task.assignee_id', backref='assignee', lazy=True)
     tasks_authored = db.relationship('Task', foreign_keys='Task.author_id', backref='author', lazy=True)
     task_participations = db.relationship('TaskAssignee', backref='user', cascade="all, delete-orphan", lazy=True)
 
-    # --- МАГИЯ ОБРАТНОЙ СОВМЕСТИМОСТИ И ПРАВ CRM ---
     @property
     def is_admin(self):
-        """Чтобы старый код (session['is_admin'] = user.is_admin) не сломался"""
         return self.role.name == 'admin' if self.role else False
 
     @property
@@ -288,44 +302,40 @@ class User(db.Model):
 
     @property
     def can_assign(self):
-        """Может ли пользователь раздавать и проверять задачи (Начальник/Зам)"""
         return self.is_admin or (self.role is not None and self.role.can_assign_tasks)
 
     @property
     def can_receive(self):
-        """Может ли пользователь получать задачи в работу (Админы и Лаборанты)"""
         return self.role is not None and self.role.name != 'viewer'
 
     @property
     def allowed_layers(self):
-        """Чтобы прокси-охранник и фронтенд Светы получали привычный формат '*' или [320, 321]"""
         if self.has_all_layers:
             return "*"
         return [link.layer_id for link in self.specific_layers]
 
     def is_active(self):
-        if self.expires_at is None:
-            return True
-        return datetime.now() < self.expires_at
+        return True if self.expires_at is None else (datetime.now() < self.expires_at)
 
 
-# 4.1. ИНДИВИДУАЛЬНОЕ НАЗНАЧЕНИЕ В ЗАДАЧЕ (Поддержка нескольких исполнителей)
+# 4.1. ИНДИВИДУАЛЬНОЕ НАЗНАЧЕНИЕ В ЗАДАЧЕ
 class TaskAssignee(db.Model):
     __tablename__ = 'task_assignees'
     id = db.Column(db.Integer, primary_key=True)
     task_id = db.Column(db.Integer, db.ForeignKey('tasks.id', ondelete='CASCADE'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
 
-    # Личный статус сотрудника по этой задаче: 'pending', 'in_progress', 'review', 'completed'
     status = db.Column(db.String(50), default='pending')
-    score = db.Column(db.Integer, nullable=True) # Личная оценка сотрудника (1-10)
+    score = db.Column(db.Integer, nullable=True)                # Исходная оценка руководителя (1-10)
+    final_score = db.Column(db.Float, nullable=True)            # Итоговый балл с учётом коэффициентов
+    timeliness_coef = db.Column(db.Float, default=1.0)          # Коэффициент сроков и доработок
+    revision_count = db.Column(db.Integer, default=0)           # Кол-во возвратов на доработку
+    fact_value = db.Column(db.Float, nullable=True)             # Ручной факт для рабочей карты
 
-    # Личный отчет, файл и замечание начальника для этого конкретного сотрудника
     employee_report = db.Column(db.Text, nullable=True)
     attachment_path = db.Column(db.String(255), nullable=True)
     reviewer_comment = db.Column(db.Text, nullable=True)
 
-    # Личный тайминг сотрудника
     accepted_at = db.Column(db.DateTime, nullable=True)
     submitted_at = db.Column(db.DateTime, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)
@@ -336,8 +346,7 @@ class TaskAssignee(db.Model):
         if not deadline:
             return False
         if self.status == 'completed':
-            check_time = self.submitted_at or self.completed_at or datetime.now()
-            return check_time > deadline
+            return (self.submitted_at or self.completed_at or datetime.now()) > deadline
         return datetime.now() > deadline
 
     @property
@@ -354,26 +363,31 @@ class TaskAssignee(db.Model):
             return 'review'
         if self.is_revision:
             return 'revision'
-        return self.status # 'pending' или 'in_progress'
+        return self.status
 
     def to_dict(self):
         fmt = '%d.%m.%Y %H:%M'
         u = self.user
-        display_name = (u.full_name or u.username) if u else 'Удален'
+        att_name = repair_broken_download_name(os.path.basename(self.attachment_path)) if self.attachment_path else None
         return {
             'user_id': self.user_id,
             'username': u.username if u else 'Удален',
-            'full_name': display_name,
+            'full_name': (u.full_name or u.username) if u else 'Удален',
+            'position': (u.position or DEFAULT_POSITION) if u else '',
             'role': u.role_name if u else 'worker',
             'status': self.status,
             'visual_status': self.visual_status,
             'is_overdue': self.is_overdue,
             'is_revision': self.is_revision,
             'score': self.score,
+            'final_score': self.final_score if self.final_score is not None else self.score,
+            'timeliness_coef': float(self.timeliness_coef if self.timeliness_coef is not None else 1.0),
+            'revision_count': int(self.revision_count or 0),
+            'fact_value': self.fact_value,
             'employee_report': self.employee_report or '',
             'reviewer_comment': self.reviewer_comment or '',
             'has_attachment': bool(self.attachment_path),
-            'attachment_name': os.path.basename(self.attachment_path) if self.attachment_path else None,
+            'attachment_name': att_name,
             'attachment_url': url_for('download_task_attachment', task_id=self.task_id, user_id=self.user_id) if self.attachment_path else None,
             'accepted_at': self.accepted_at.strftime(fmt) if self.accepted_at else None,
             'submitted_at': self.submitted_at.strftime(fmt) if self.submitted_at else None,
@@ -387,37 +401,31 @@ class Task(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(255), nullable=False)
     description = db.Column(db.Text)
-    
-    # Агрегированный статус задачи: 'pending', 'in_progress', 'review', 'completed'
+
     status = db.Column(db.String(50), default='pending')
     score = db.Column(db.Integer, nullable=True)
-    
+
+    complexity = db.Column(db.Float, default=1.0)               # 0.5 / 1.0 / 1.5 / 2.0
+    category = db.Column(db.String(100), nullable=True)         # Веб-ГИС, Геология, ML и т.д.
+    unit = db.Column(db.String(30), default='%')                # '%', 'шт', 'балл'
+    plan_value = db.Column(db.Float, default=100.0)             # План для рабочей карты
+    weight = db.Column(db.Float, nullable=True)                 # Ручной вес (%)
+
     employee_report = db.Column(db.Text, nullable=True)
     attachment_path = db.Column(db.String(255), nullable=True)
     reviewer_comment = db.Column(db.Text, nullable=True)
-    
-    # Строгий тайминг
+
     created_at = db.Column(db.DateTime, default=datetime.now)
     deadline = db.Column(db.DateTime, nullable=True)
     accepted_at = db.Column(db.DateTime, nullable=True)
     submitted_at = db.Column(db.DateTime, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)
-    
-    # Оставляем assignee_id для обратной совместимости со старой схемой БД (хранит первого исполнителя)
+
     assignee_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     author_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-
-    # Список всех назначенных исполнителей (1, 2, 5 и т.д.)
     assignments = db.relationship('TaskAssignee', backref='task', cascade="all, delete-orphan", lazy='joined')
 
     def sync_aggregate_state(self):
-        """
-        Пересчитывает общий статус задачи на основе статусов всех её исполнителей.
-        - Если все завершили -> 'completed'
-        - Если хотя бы один сдал на проверку -> 'review' (чтобы начальник сразу видел!)
-        - Если хотя бы один принял или завершил -> 'in_progress'
-        - Иначе -> 'pending'
-        """
         if not self.assignments:
             return
         statuses = [a.status for a in self.assignments]
@@ -425,40 +433,34 @@ class Task(db.Model):
             self.status = 'completed'
             comp_dates = [a.completed_at for a in self.assignments if a.completed_at]
             self.completed_at = max(comp_dates) if comp_dates else datetime.now()
-            scores = [a.score for a in self.assignments if a.score is not None]
+            scores = [a.final_score if a.final_score is not None else a.score for a in self.assignments if (a.final_score is not None or a.score is not None)]
             if scores:
                 self.score = round(sum(scores) / len(scores))
         elif any(s == 'review' for s in statuses):
-            self.status = 'review'
-            self.completed_at = None
+            self.status, self.completed_at = 'review', None
         elif any(s in ('in_progress', 'completed') for s in statuses):
-            self.status = 'in_progress'
-            self.completed_at = None
+            self.status, self.completed_at = 'in_progress', None
         else:
-            self.status = 'pending'
-            self.completed_at = None
+            self.status, self.completed_at = 'pending', None
 
-        acc_dates = [a.accepted_at for a in self.assignments if a.accepted_at]
-        if acc_dates:
-            self.accepted_at = min(acc_dates)
-        sub_dates = [a.submitted_at for a in self.assignments if a.submitted_at]
-        if sub_dates:
-            self.submitted_at = max(sub_dates)
+        acc = [a.accepted_at for a in self.assignments if a.accepted_at]
+        if acc:
+            self.accepted_at = min(acc)
+        sub = [a.submitted_at for a in self.assignments if a.submitted_at]
+        if sub:
+            self.submitted_at = max(sub)
 
     @property
     def is_overdue(self):
         if not self.deadline:
             return False
         if self.status == 'completed':
-            check_time = self.submitted_at or self.completed_at or datetime.now()
-            return check_time > self.deadline
+            return (self.submitted_at or self.completed_at or datetime.now()) > self.deadline
         return datetime.now() > self.deadline
 
     @property
     def is_revision(self):
-        if self.assignments:
-            return any(a.is_revision for a in self.assignments)
-        return self.status == 'in_progress' and bool(self.reviewer_comment)
+        return any(a.is_revision for a in self.assignments) if self.assignments else (self.status == 'in_progress' and bool(self.reviewer_comment))
 
     @property
     def visual_status(self):
@@ -473,129 +475,76 @@ class Task(db.Model):
         return self.status
 
     def to_dict(self, for_user_id=None):
-        """
-        Упаковка задачи в JSON.
-        Если передан for_user_id (для Личного кабинета и Таймлайна конкретного человека),
-        основные поля статуса/цвета/отчета заполняются данными ЭТОГО сотрудника.
-        А в массиве 'assignees' всегда отдается полная картина по всем участникам!
-        """
-        fmt = '%d.%m.%Y %H:%M'
-        iso_fmt = '%Y-%m-%dT%H:%M'
-        date_only_fmt = '%Y-%m-%d'
-        
+        fmt, iso_fmt, d_fmt = '%d.%m.%Y %H:%M', '%Y-%m-%dT%H:%M', '%Y-%m-%d'
         start_dt = self.created_at or datetime.now()
         end_dt = self.deadline or self.completed_at or datetime.now()
         if end_dt < start_dt:
             end_dt = start_dt
 
         assignees_list = [a.to_dict() for a in sorted(self.assignments, key=lambda x: x.id)]
-        total_cnt = len(assignees_list)
-        completed_cnt = sum(1 for a in assignees_list if a['status'] == 'completed')
-        review_cnt = sum(1 for a in assignees_list if a['status'] == 'review')
-        in_progress_cnt = sum(1 for a in assignees_list if a['status'] == 'in_progress')
-        pending_cnt = sum(1 for a in assignees_list if a['status'] == 'pending')
+        tot = len(assignees_list)
+        c_cnt = sum(1 for a in assignees_list if a['status'] == 'completed')
+        r_cnt = sum(1 for a in assignees_list if a['status'] == 'review')
+        i_cnt = sum(1 for a in assignees_list if a['status'] == 'in_progress')
+        p_cnt = sum(1 for a in assignees_list if a['status'] == 'pending')
+        progress = {'total': tot, 'completed': c_cnt, 'review': r_cnt, 'in_progress': i_cnt, 'pending': p_cnt,
+                    'submitted_or_done': c_cnt + r_cnt, 'label': f"{c_cnt + r_cnt}/{tot}" if tot > 0 else "0/1"}
 
-        progress_info = {
-            'total': total_cnt,
-            'completed': completed_cnt,
-            'review': review_cnt,
-            'in_progress': in_progress_cnt,
-            'pending': pending_cnt,
-            'submitted_or_done': completed_cnt + review_cnt,
-            'label': f"{completed_cnt + review_cnt}/{total_cnt}" if total_cnt > 0 else "0/1"
-        }
-
-        # Ищем запись конкретного пользователя, если запрос из /my или /timeline
-        personal_a = None
-        if for_user_id is not None and self.assignments:
-            personal_a = next((a for a in self.assignments if a.user_id == for_user_id), None)
-
-        if personal_a:
-            eff_status = personal_a.status
-            eff_visual = personal_a.visual_status
-            eff_overdue = personal_a.is_overdue
-            eff_revision = personal_a.is_revision
-            eff_score = personal_a.score
-            eff_report = personal_a.employee_report or ''
-            eff_comment = personal_a.reviewer_comment or self.reviewer_comment or ''
-            eff_has_att = bool(personal_a.attachment_path)
-            eff_att_name = os.path.basename(personal_a.attachment_path) if personal_a.attachment_path else None
-            eff_att_url = url_for('download_task_attachment', task_id=self.id, user_id=personal_a.user_id) if personal_a.attachment_path else None
-            eff_accepted = personal_a.accepted_at.strftime(fmt) if personal_a.accepted_at else None
-            eff_submitted = personal_a.submitted_at.strftime(fmt) if personal_a.submitted_at else None
-            eff_completed = personal_a.completed_at.strftime(fmt) if personal_a.completed_at else None
+        pa = next((a for a in self.assignments if a.user_id == for_user_id), None) if (for_user_id is not None and self.assignments) else None
+        if pa:
+            eff_st, eff_vis, eff_ov, eff_rev = pa.status, pa.visual_status, pa.is_overdue, pa.is_revision
+            eff_sc = pa.score
+            eff_fsc = pa.final_score if pa.final_score is not None else pa.score
+            eff_coef = float(pa.timeliness_coef if pa.timeliness_coef is not None else 1.0)
+            eff_revs = int(pa.revision_count or 0)
+            eff_rep = pa.employee_report or ''
+            eff_com = pa.reviewer_comment or self.reviewer_comment or ''
+            eff_hat = bool(pa.attachment_path)
+            eff_anm = repair_broken_download_name(os.path.basename(pa.attachment_path)) if pa.attachment_path else None
+            eff_aur = url_for('download_task_attachment', task_id=self.id, user_id=pa.user_id) if pa.attachment_path else None
+            eff_acc = pa.accepted_at.strftime(fmt) if pa.accepted_at else None
+            eff_sub = pa.submitted_at.strftime(fmt) if pa.submitted_at else None
+            eff_cmp = pa.completed_at.strftime(fmt) if pa.completed_at else None
         else:
-            eff_status = self.status
-            eff_visual = self.visual_status
-            eff_overdue = self.is_overdue
-            eff_revision = self.is_revision
-            eff_score = self.score
-            # Для общей карточки руководителя собираем сводный текст отчетов, если их несколько
-            reports_summary = [
-                f"[{a['full_name']}]: {a['employee_report']}" 
-                for a in assignees_list if a['employee_report']
-            ]
-            eff_report = "\n\n".join(reports_summary) if reports_summary else (self.employee_report or '')
-            
-            comments_summary = [
-                f"[{a['full_name']}]: {a['reviewer_comment']}"
-                for a in assignees_list if a['reviewer_comment']
-            ]
-            eff_comment = "\n".join(comments_summary) if comments_summary else (self.reviewer_comment or '')
-            
-            first_with_att = next((a for a in assignees_list if a['has_attachment']), None)
-            eff_has_att = bool(first_with_att) or bool(self.attachment_path)
-            eff_att_name = first_with_att['attachment_name'] if first_with_att else (os.path.basename(self.attachment_path) if self.attachment_path else None)
-            eff_att_url = first_with_att['attachment_url'] if first_with_att else (url_for('download_task_attachment', task_id=self.id) if self.attachment_path else None)
-            eff_accepted = self.accepted_at.strftime(fmt) if self.accepted_at else None
-            eff_submitted = self.submitted_at.strftime(fmt) if self.submitted_at else None
-            eff_completed = self.completed_at.strftime(fmt) if self.completed_at else None
+            eff_st, eff_vis, eff_ov, eff_rev, eff_sc = self.status, self.visual_status, self.is_overdue, self.is_revision, self.score
+            fsc_l = [a['final_score'] for a in assignees_list if a['final_score'] is not None]
+            eff_fsc = round(sum(fsc_l) / len(fsc_l), 2) if fsc_l else self.score
+            eff_coef = round(sum(a['timeliness_coef'] for a in assignees_list) / tot, 2) if tot else 1.0
+            eff_revs = sum(a['revision_count'] for a in assignees_list)
+            reps = [f"[{a['full_name']}]: {a['employee_report']}" for a in assignees_list if a['employee_report']]
+            eff_rep = "\n\n".join(reps) if reps else (self.employee_report or '')
+            coms = [f"[{a['full_name']}]: {a['reviewer_comment']}" for a in assignees_list if a['reviewer_comment']]
+            eff_com = "\n".join(coms) if coms else (self.reviewer_comment or '')
+            fa = next((a for a in assignees_list if a['has_attachment']), None)
+            eff_hat = bool(fa) or bool(self.attachment_path)
+            eff_anm = fa['attachment_name'] if fa else (repair_broken_download_name(os.path.basename(self.attachment_path)) if self.attachment_path else None)
+            eff_aur = fa['attachment_url'] if fa else (url_for('download_task_attachment', task_id=self.id) if self.attachment_path else None)
+            eff_acc = self.accepted_at.strftime(fmt) if self.accepted_at else None
+            eff_sub = self.submitted_at.strftime(fmt) if self.submitted_at else None
+            eff_cmp = self.completed_at.strftime(fmt) if self.completed_at else None
 
-        # Строка всех имен через запятую, чтобы даже старая верстка сразу показала всех исполнителей!
-        all_names_str = ", ".join(a['full_name'] for a in assignees_list) if assignees_list else (
-            (self.assignee.full_name or self.assignee.username) if self.assignee else 'Удален'
-        )
-        all_usernames_str = ", ".join(a['username'] for a in assignees_list) if assignees_list else (
-            self.assignee.username if self.assignee else 'Удален'
-        )
+        all_names = ", ".join(a['full_name'] for a in assignees_list) if assignees_list else ((self.assignee.full_name or self.assignee.username) if self.assignee else 'Удален')
+        all_unames = ", ".join(a['username'] for a in assignees_list) if assignees_list else (self.assignee.username if self.assignee else 'Удален')
+        comp_v = float(self.complexity if self.complexity is not None else 1.0)
 
         return {
-            'id': self.id,
-            'title': self.title,
-            'description': self.description or '',
-            'status': eff_status,
-            'overall_status': self.status,
-            'visual_status': eff_visual,
-            'overall_visual_status': self.visual_status,
-            'is_overdue': eff_overdue,
-            'is_revision': eff_revision,
-            'score': eff_score,
-            'employee_report': eff_report,
-            'reviewer_comment': eff_comment,
-            'has_attachment': eff_has_att,
-            'attachment_name': eff_att_name,
-            'attachment_url': eff_att_url,
-            
-            # Даты
+            'id': self.id, 'title': self.title, 'description': self.description or '',
+            'status': eff_st, 'overall_status': self.status, 'visual_status': eff_vis, 'overall_visual_status': self.visual_status,
+            'is_overdue': eff_ov, 'is_revision': eff_rev, 'score': eff_sc, 'final_score': eff_fsc,
+            'timeliness_coef': eff_coef, 'revision_count': eff_revs,
+            'complexity': comp_v, 'complexity_label': get_complexity_label(comp_v),
+            'category': self.category or '', 'unit': self.unit or '%',
+            'plan_value': float(self.plan_value if self.plan_value is not None else 100.0), 'weight': self.weight,
+            'employee_report': eff_rep, 'reviewer_comment': eff_com,
+            'has_attachment': eff_hat, 'attachment_name': eff_anm, 'attachment_url': eff_aur,
             'created_at': self.created_at.strftime(fmt) if self.created_at else None,
             'deadline': self.deadline.strftime(fmt) if self.deadline else None,
-            'accepted_at': eff_accepted,
-            'submitted_at': eff_submitted,
-            'completed_at': eff_completed,
+            'accepted_at': eff_acc, 'submitted_at': eff_sub, 'completed_at': eff_cmp,
             'deadline_iso': self.deadline.strftime(iso_fmt) if self.deadline else None,
-            'timeline_start': start_dt.strftime(date_only_fmt),
-            'timeline_end': end_dt.strftime(date_only_fmt),
-            
-            # Новые поля для групповой работы (несколько исполнителей)
-            'is_group_task': total_cnt > 1,
-            'assignees': assignees_list,
-            'assignee_ids': [a['user_id'] for a in assignees_list],
-            'progress': progress_info,
-            
-            # Обратная совместимость со старыми полями карточки
-            'assignee_id': self.assignee_id,
-            'assignee_username': all_usernames_str,
-            'assignee_full_name': all_names_str,
+            'timeline_start': start_dt.strftime(d_fmt), 'timeline_end': end_dt.strftime(d_fmt),
+            'is_group_task': tot > 1, 'assignees': assignees_list, 'assignee_ids': [a['user_id'] for a in assignees_list],
+            'progress': progress, 'assignee_id': self.assignee_id,
+            'assignee_username': all_unames, 'assignee_full_name': all_names,
             'author_id': self.author_id,
             'author_username': self.author.username if self.author else 'Система',
             'author_full_name': (self.author.full_name or self.author.username) if self.author else 'Система'
@@ -1121,101 +1070,76 @@ def admin_panel():
 
 @app.route('/admin/api/create_user', methods=['POST'])
 def api_create_user():
-    """Единый API-эндпоинт для создания юзеров (с паролями, ФИО, 3 ролями и слоями)"""
     if 'user_id' not in session:
         return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-        
     current_user = db.session.get(User, session['user_id'])
     if not current_user or not current_user.is_admin:
         return jsonify({'status': 'error', 'message': 'Нет прав'}), 403
-
     data = request.get_json()
     if not data:
         return jsonify({'status': 'error', 'message': 'Пустой запрос'}), 400
 
     username = data.get('username', '').strip()
     full_name = data.get('full_name', '').strip() or None
+    position = (data.get('position') or '').strip() or DEFAULT_POSITION
+    department = (data.get('department') or '').strip() or DEFAULT_DEPARTMENT
+    work_goal = (data.get('work_goal') or '').strip() or None
+    try:
+        base_allowance = float(data['base_allowance']) if data.get('base_allowance') not in (None, '') else DEFAULT_BASE_ALLOWANCE
+    except (ValueError, TypeError):
+        base_allowance = DEFAULT_BASE_ALLOWANCE
+
     email = data.get('email')
     password = data.get('password')
     expire_days = data.get('expire_days')
-    is_admin = data.get('is_admin', False)
-    role_from_front = data.get('role') # Может прийти 'admin', 'worker' или 'viewer'
-    allowed_layers = data.get('allowed_layers', []) 
-    
+    role_from_front = data.get('role')
+    allowed_layers = data.get('allowed_layers', [])
+
     if not username:
         return jsonify({'status': 'error', 'message': 'Логин не может быть пустым'}), 400
-
-    if not email or email.strip() == '':
-        email = None
-
+    email = email.strip() if (email and email.strip()) else None
     if User.query.filter_by(username=username).first():
         return jsonify({'status': 'error', 'message': 'Пользователь с таким логином уже существует'}), 400
-
     if not password:
         password = ''.join(random.choices(string.ascii_letters + string.digits, k=8))
+    expires_at = datetime.now() + timedelta(days=int(expire_days)) if (expire_days and str(expire_days).isdigit()) else None
 
-    expires_at = None
-    if expire_days and str(expire_days).isdigit():
-        expires_at = datetime.now() + timedelta(days=int(expire_days))
-
-    # Определяем роль: приоритет явному полю 'role', иначе фоллбэк на старый 'is_admin'
-    if role_from_front in ['admin', 'worker', 'viewer']:
-        role_name = role_from_front
-    else:
-        role_name = 'admin' if is_admin else 'worker'
-        
+    role_name = role_from_front if role_from_front in ('admin', 'worker', 'viewer') else ('admin' if data.get('is_admin') else 'worker')
     role = Role.query.filter_by(name=role_name).first()
     if not role:
-        return jsonify({'status': 'error', 'message': f'Системная роль {role_name} не найдена в БД.'}), 500
-
-    # Работникам и админам по твоей задумке можно сразу открывать все слои, 
-    # а ограничивать только пользователей (viewer), либо по выбору в админке:
-    has_all = (role_name in ['admin', 'worker']) or (allowed_layers == "*")
+        return jsonify({'status': 'error', 'message': f'Роль {role_name} не найдена в БД'}), 500
+    has_all = (role_name in ('admin', 'worker')) or (allowed_layers == "*")
 
     new_user = User(
-        username=username,
-        full_name=full_name,
-        email=email,
-        password_hash=generate_password_hash(password),
-        expires_at=expires_at,
-        role_id=role.id,
-        has_all_layers=has_all
+        username=username, full_name=full_name, position=position, department=department,
+        work_goal=work_goal, base_allowance=base_allowance, email=email,
+        password_hash=generate_password_hash(password), expires_at=expires_at,
+        role_id=role.id, has_all_layers=has_all
     )
-    
     db.session.add(new_user)
     db.session.commit()
-    
     if not has_all and isinstance(allowed_layers, list):
-        for layer_id in allowed_layers:
+        for lid in allowed_layers:
             try:
-                db.session.add(UserLayer(user_id=new_user.id, layer_id=int(layer_id)))
+                db.session.add(UserLayer(user_id=new_user.id, layer_id=int(lid)))
             except ValueError:
                 pass
         db.session.commit()
 
     log_action(current_user.id, current_user.username, 'АДМИНКА', f'Создан аккаунт ({role_name}): {username}')
-
-    return jsonify({
-        'status': 'success', 
-        'message': f'Пользователь {username} успешно создан!',
-        'temp_password': password
-    })
+    return jsonify({'status': 'success', 'message': f'Пользователь {username} успешно создан!', 'temp_password': password})
 
 
 @app.route('/admin/api/edit_user/<int:user_id>', methods=['POST'])
 def api_edit_user(user_id):
-    """API-эндпоинт для редактирования существующего пользователя"""
     if 'user_id' not in session:
         return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-        
     current_user = db.session.get(User, session['user_id'])
     if not current_user or not current_user.is_admin:
         return jsonify({'status': 'error', 'message': 'Нет прав'}), 403
-
     target_user = db.session.get(User, user_id)
     if not target_user:
         return jsonify({'status': 'error', 'message': 'Пользователь не найден'}), 404
-
     data = request.get_json()
     if not data:
         return jsonify({'status': 'error', 'message': 'Пустой запрос'}), 400
@@ -1223,834 +1147,63 @@ def api_edit_user(user_id):
     new_username = data.get('username')
     if new_username and new_username != target_user.username:
         if User.query.filter_by(username=new_username).first():
-            return jsonify({'status': 'error', 'message': 'Логин уже занят другим пользователем'}), 400
+            return jsonify({'status': 'error', 'message': 'Логин уже занят'}), 400
         target_user.username = new_username
 
     if 'full_name' in data:
-        fn = data.get('full_name')
-        target_user.full_name = fn.strip() if fn and fn.strip() != '' else None
-
+        target_user.full_name = (data['full_name'] or '').strip() or None
+    if 'position' in data:
+        target_user.position = (data['position'] or '').strip() or DEFAULT_POSITION
+    if 'department' in data:
+        target_user.department = (data['department'] or '').strip() or DEFAULT_DEPARTMENT
+    if 'work_goal' in data:
+        target_user.work_goal = (data['work_goal'] or '').strip() or None
+    if 'base_allowance' in data and data['base_allowance'] not in (None, ''):
+        try:
+            target_user.base_allowance = float(data['base_allowance'])
+        except (ValueError, TypeError):
+            pass
     if 'email' in data:
-        email = data.get('email')
-        target_user.email = email.strip() if email and email.strip() != '' else None
-    
-    password = data.get('password')
-    if password and password.strip() != '':
-        target_user.password_hash = generate_password_hash(password)
+        target_user.email = (data['email'] or '').strip() or None
+    if data.get('password') and data['password'].strip():
+        target_user.password_hash = generate_password_hash(data['password'])
 
-    # Обновляем роль (поддержка как 'role', так и старого 'is_admin')
-    if 'role' in data and data.get('role') in ['admin', 'worker', 'viewer']:
-        role = Role.query.filter_by(name=data.get('role')).first()
+    if data.get('role') in ('admin', 'worker', 'viewer'):
+        role = Role.query.filter_by(name=data['role']).first()
         if role:
             target_user.role_id = role.id
     elif 'is_admin' in data:
-        role_name = 'admin' if data.get('is_admin') else 'worker'
-        role = Role.query.filter_by(name=role_name).first()
+        role = Role.query.filter_by(name='admin' if data['is_admin'] else 'worker').first()
         if role:
             target_user.role_id = role.id
 
-    # Обновляем слои
     if 'allowed_layers' in data:
-        allowed_layers = data.get('allowed_layers')
+        allowed_layers = data['allowed_layers']
         UserLayer.query.filter_by(user_id=target_user.id).delete()
-        
-        if allowed_layers == "*" or target_user.role_name in ['admin', 'worker']:
+        if allowed_layers == "*" or target_user.role_name in ('admin', 'worker'):
             target_user.has_all_layers = True
         else:
             target_user.has_all_layers = False
             if isinstance(allowed_layers, list):
-                for layer_id in allowed_layers:
+                for lid in allowed_layers:
                     try:
-                        db.session.add(UserLayer(user_id=target_user.id, layer_id=int(layer_id)))
+                        db.session.add(UserLayer(user_id=target_user.id, layer_id=int(lid)))
                     except ValueError:
                         pass
 
     expire_days = data.get('expire_days')
     if expire_days and str(expire_days).isdigit():
         target_user.expires_at = datetime.now() + timedelta(days=int(expire_days))
-    elif expire_days == "": 
+    elif expire_days == "":
         target_user.expires_at = None
 
     db.session.commit()
     log_action(current_user.id, current_user.username, 'АДМИНКА', f'Отредактирован аккаунт: {target_user.username}')
+    return jsonify({'status': 'success', 'message': f'Аккаунт {target_user.username} успешно обновлен!'})
 
-    return jsonify({
-        'status': 'success', 
-        'message': f'Аккаунт {target_user.username} успешно обновлен!'
-    })
 
-
-# =====================================================================
-# --- МОДУЛЬ CRM: УПРАВЛЕНИЕ ЗАДАЧАМИ И ЭФФЕКТИВНОСТЬЮ ЛАБОРАТОРИИ ---
-# =====================================================================
-
-_schema_synced = False
-
-@app.before_request
-def ensure_multi_assignee_schema():
-    """
-    Автоматическая безопасная миграция при первом запросе:
-    1. Создает таблицу task_assignees в PostgreSQL, если её еще нет.
-    2. Переносит уже существующие одиночные задачи из tasks в task_assignees без потери данных.
-    """
-    global _schema_synced
-    if _schema_synced:
-        return
-    try:
-        db.create_all()
-        legacy_tasks = Task.query.all()
-        migrated = False
-        for t in legacy_tasks:
-            if not t.assignments and t.assignee_id:
-                ta = TaskAssignee(
-                    task_id=t.id,
-                    user_id=t.assignee_id,
-                    status=t.status or 'pending',
-                    score=t.score,
-                    employee_report=t.employee_report,
-                    attachment_path=t.attachment_path,
-                    reviewer_comment=t.reviewer_comment,
-                    accepted_at=t.accepted_at,
-                    submitted_at=t.submitted_at,
-                    completed_at=t.completed_at
-                )
-                db.session.add(ta)
-                migrated = True
-        if migrated:
-            db.session.commit()
-        _schema_synced = True
-    except Exception as e:
-        db.session.rollback()
-        print(f"[-] Предупреждение авто-синхронизации CRM: {e}")
-
-
-def parse_deadline(date_str):
-    """Умный парсер дат: понимает и 'YYYY-MM-DDTHH:MM', и просто 'YYYY-MM-DD'"""
-    if not date_str or not str(date_str).strip():
-        return None
-    date_str = str(date_str).strip()
-    for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M', '%Y-%m-%d', '%d.%m.%Y'):
-        try:
-            dt = datetime.strptime(date_str, fmt)
-            if fmt in ('%Y-%m-%d', '%d.%m.%Y'):
-                dt = dt.replace(hour=23, minute=59, second=59)
-            return dt
-        except ValueError:
-            continue
-    return None
-
-
-@app.route('/api/tasks/workers', methods=['GET'])
-def api_get_workers():
-    """
-    Отдает список всех сотрудников и админов (всех, кроме 'viewer'), 
-    которым можно назначить задачу (по одному или группой).
-    """
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    if not current_user or not current_user.can_assign:
-        return jsonify({'status': 'error', 'message': 'Доступ запрещен'}), 403
-
-    workers = User.query.join(Role).filter(
-        Role.name != 'viewer'
-    ).order_by(User.full_name.asc().nulls_last(), User.username.asc()).all()
-
-    workers_list = [{
-        'id': w.id,
-        'username': w.username,
-        'full_name': w.full_name or w.username,
-        'role': w.role_name, # 'admin' или 'worker'
-        'email': w.email
-    } for w in workers]
-
-    return jsonify({'status': 'success', 'workers': workers_list})
-
-
-@app.route('/api/tasks/my', methods=['GET'])
-def api_get_my_tasks():
-    """
-    Личный кабинет сотрудника: отдает все задачи (и одиночные, и групповые),
-    где текущий пользователь является одним из исполнителей, плюс его личную статистику.
-    """
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    if not current_user or current_user.role_name == 'viewer':
-        return jsonify({'status': 'error', 'message': 'У вашей роли нет доступа к модулю задач'}), 403
-
-    my_assignments = TaskAssignee.query.filter_by(user_id=current_user.id).all()
-    task_ids = [a.task_id for a in my_assignments]
-    tasks = Task.query.filter(Task.id.in_(task_ids)).order_by(Task.created_at.desc()).all() if task_ids else []
-    
-    # Передаем for_user_id=current_user.id, чтобы статус карточки отражал личный прогресс сотрудника
-    tasks_data = [t.to_dict(for_user_id=current_user.id) for t in tasks]
-
-    now = datetime.now()
-    completed_assignments = [a for a in my_assignments if a.status == 'completed']
-    completed_this_month = [
-        a for a in completed_assignments 
-        if a.completed_at and a.completed_at.year == now.year and a.completed_at.month == now.month
-    ]
-    
-    total_score_month = sum(a.score for a in completed_this_month if a.score)
-    scored_list = [a.score for a in completed_assignments if a.score is not None]
-    avg_score = round(sum(scored_list) / len(scored_list), 1) if scored_list else 0.0
-
-    stats = {
-        'pending_count': sum(1 for a in my_assignments if a.status == 'pending'),
-        'in_progress_count': sum(1 for a in my_assignments if a.status == 'in_progress'),
-        'review_count': sum(1 for a in my_assignments if a.status == 'review'),
-        'completed_count': len(completed_assignments),
-        'overdue_count': sum(1 for a in my_assignments if a.status != 'completed' and a.is_overdue),
-        'month_points': total_score_month,
-        'average_score': avg_score
-    }
-
-    return jsonify({
-        'status': 'success',
-        'tasks': tasks_data,
-        'stats': stats
-    })
-
-
-@app.route('/api/tasks/all', methods=['GET'])
-def api_get_all_tasks():
-    """
-    Доска руководителя: отдает все задачи лаборатории.
-    Поддерживает фильтры: ?assignee_id=5&status=review&month=2026-10
-    """
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    if not current_user or not current_user.can_assign:
-        return jsonify({'status': 'error', 'message': 'Доступ только для руководства'}), 403
-
-    query = Task.query
-
-    # Фильтр по конкретному сотруднику (ищет его среди всех участников задачи)
-    assignee_id = request.args.get('assignee_id')
-    if assignee_id and assignee_id.isdigit():
-        uid = int(assignee_id)
-        query = query.filter(Task.assignments.any(TaskAssignee.user_id == uid))
-
-    # Фильтр по статусу ('pending', 'in_progress', 'review', 'completed')
-    status_filter = request.args.get('status')
-    if status_filter in ['pending', 'in_progress', 'review', 'completed']:
-        query = query.filter_by(status=status_filter)
-
-    tasks = query.order_by(Task.created_at.desc()).all()
-
-    month_filter = request.args.get('month')
-    if month_filter and re.match(r'^\d{4}-\d{2}$', month_filter):
-        year, month = map(int, month_filter.split('-'))
-        tasks = [
-            t for t in tasks 
-            if (t.created_at and t.created_at.year == year and t.created_at.month == month) or
-               (t.completed_at and t.completed_at.year == year and t.completed_at.month == month)
-        ]
-
-    return jsonify({
-        'status': 'success',
-        'tasks': [t.to_dict() for t in tasks]
-    })
-
-
-@app.route('/api/tasks/create', methods=['POST'])
-def api_create_task():
-    """
-    Назначение задачи одному ИЛИ нескольким исполнителям (админам/работникам).
-    Принимает:
-      - "assignee_ids": [1, 3, 5] (массив ID) 
-      - ИЛИ старый вариант "assignee_id": 1 (для обратной совместимости).
-    """
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    if not current_user or not current_user.can_assign:
-        return jsonify({'status': 'error', 'message': 'У вас нет прав назначать задачи'}), 403
-
-    data = request.get_json()
-    if not data:
-        return jsonify({'status': 'error', 'message': 'Пустой запрос'}), 400
-
-    title = data.get('title', '').strip()
-    description = data.get('description', '').strip()
-    deadline_raw = data.get('deadline')
-
-    # Собираем список ID исполнителей (поддерживаем и массив assignee_ids, и одиночный assignee_id)
-    raw_ids = data.get('assignee_ids')
-    if not raw_ids:
-        single_id = data.get('assignee_id')
-        if isinstance(single_id, list):
-            raw_ids = single_id
-        elif single_id is not None and str(single_id).strip() != '':
-            raw_ids = [x.strip() for x in str(single_id).split(',') if x.strip()]
-        else:
-            raw_ids = []
-
-    # Очищаем дубликаты и приводим к int
-    clean_ids = []
-    for rid in raw_ids:
-        try:
-            uid = int(rid)
-            if uid not in clean_ids:
-                clean_ids.append(uid)
-        except (ValueError, TypeError):
-            continue
-
-    if not title:
-        return jsonify({'status': 'error', 'message': 'Укажите название задачи'}), 400
-    if not clean_ids:
-        return jsonify({'status': 'error', 'message': 'Необходимо выбрать хотя бы одного исполнителя'}), 400
-
-    assignees = []
-    for uid in clean_ids:
-        u = db.session.get(User, uid)
-        if not u:
-            return jsonify({'status': 'error', 'message': f'Сотрудник с ID {uid} не найден'}), 404
-        if u.role_name == 'viewer':
-            return jsonify({'status': 'error', 'message': f'Нельзя назначить задачу инвестору ({u.username})!'}), 400
-        assignees.append(u)
-
-    deadline_dt = parse_deadline(deadline_raw)
-    if deadline_raw and not deadline_dt:
-        return jsonify({'status': 'error', 'message': 'Неверный формат даты дедлайна'}), 400
-
-    new_task = Task(
-        title=title,
-        description=description,
-        status='pending',
-        created_at=datetime.now(),
-        deadline=deadline_dt,
-        assignee_id=assignees[0].id, # Первый исполнитель для обратной совместимости
-        author_id=current_user.id
-    )
-    db.session.add(new_task)
-    db.session.flush() # Получаем new_task.id до коммита
-
-    for u in assignees:
-        db.session.add(TaskAssignee(
-            task_id=new_task.id,
-            user_id=u.id,
-            status='pending'
-        ))
-
-    db.session.commit()
-
-    names_log = ", ".join(u.username for u in assignees)
-    log_action(
-        current_user.id, 
-        current_user.username, 
-        'CRM', 
-        f'Назначена задача #{new_task.id} ("{title[:35]}") исполнителям: {names_log}'
-    )
-
-    names_display = ", ".join(u.full_name or u.username for u in assignees)
-    return jsonify({
-        'status': 'success',
-        'message': f'Задача назначена ({len(assignees)} чел.): {names_display}!',
-        'task': new_task.to_dict()
-    })
-
-
-@app.route('/api/tasks/<int:task_id>/accept', methods=['POST'])
-def api_accept_task(task_id):
-    """
-    Кнопка «Принять задачу» для конкретного участника.
-    Переводит личный статус сотрудника в 'in_progress' и обновляет общий статус задачи.
-    """
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    task = db.session.get(Task, task_id)
-
-    if not task:
-        return jsonify({'status': 'error', 'message': 'Задача не найдена'}), 404
-
-    assignment = TaskAssignee.query.filter_by(task_id=task.id, user_id=current_user.id).first()
-    if not assignment:
-        return jsonify({'status': 'error', 'message': 'Вы не являетесь исполнителем этой задачи'}), 403
-
-    if assignment.status != 'pending':
-        return jsonify({'status': 'error', 'message': 'Вы уже приняли эту задачу в работу'}), 400
-
-    assignment.status = 'in_progress'
-    assignment.accepted_at = datetime.now()
-    task.sync_aggregate_state()
-    db.session.commit()
-
-    log_action(current_user.id, current_user.username, 'CRM', f'Принята в работу задача #{task.id}')
-
-    return jsonify({
-        'status': 'success',
-        'message': 'Задача принята в работу!',
-        'task': task.to_dict(for_user_id=current_user.id)
-    })
-
-
-@app.route('/api/tasks/<int:task_id>/submit', methods=['POST'])
-def api_submit_task(task_id):
-    """
-    Кнопка «Сдать на проверку» для конкретного участника задачи.
-    Сохраняет его личный отчет и личный файл в TaskAssignee, не затирая файлы коллег!
-    """
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    task = db.session.get(Task, task_id)
-
-    if not task:
-        return jsonify({'status': 'error', 'message': 'Задача не найдена'}), 404
-
-    assignment = TaskAssignee.query.filter_by(task_id=task.id, user_id=current_user.id).first()
-    if not assignment:
-        return jsonify({'status': 'error', 'message': 'Вы не являетесь исполнителем этой задачи'}), 403
-
-    if assignment.status != 'in_progress':
-        return jsonify({'status': 'error', 'message': 'Сдать можно только задачу, находящуюся у вас в работе'}), 400
-
-    if request.is_json:
-        data = request.get_json()
-        report_text = data.get('employee_report', '').strip()
-        uploaded_file = None
-    else:
-        report_text = request.form.get('employee_report', '').strip()
-        uploaded_file = request.files.get('attachment')
-
-    if not report_text:
-        return jsonify({'status': 'error', 'message': 'Напишите краткий отчет о проделанной работе перед сдачей'}), 400
-
-    if uploaded_file and uploaded_file.filename:
-        safe_name = secure_filename(uploaded_file.filename)
-        if not safe_name or safe_name.startswith('.'):
-            ext = os.path.splitext(uploaded_file.filename)[1]
-            safe_name = f"report_file{ext}"
-            
-        unique_filename = f"task_{task.id}_user_{current_user.id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{safe_name}"
-        full_save_path = os.path.join(TASKS_UPLOAD_FOLDER, unique_filename)
-        
-        if assignment.attachment_path and os.path.exists(assignment.attachment_path):
-            try:
-                os.remove(assignment.attachment_path)
-            except OSError:
-                pass
-                
-        uploaded_file.save(full_save_path)
-        assignment.attachment_path = full_save_path
-        task.attachment_path = full_save_path # Для обратной совместимости
-
-    assignment.employee_report = report_text
-    assignment.status = 'review'
-    assignment.submitted_at = datetime.now()
-    
-    task.employee_report = report_text
-    task.sync_aggregate_state()
-    db.session.commit()
-
-    log_action(current_user.id, current_user.username, 'CRM', f'Отчет по задаче #{task.id} отправлен на проверку')
-
-    return jsonify({
-        'status': 'success',
-        'message': 'Ваш отчет отправлен руководителю на проверку!',
-        'task': task.to_dict(for_user_id=current_user.id)
-    })
-
-
-@app.route('/api/tasks/<int:task_id>/review', methods=['POST'])
-def api_review_task(task_id):
-    """
-    Вердикт руководителя по задаче (поддерживает как оценку конкретного участника, так и всей группы):
-    - Опциональный параметр "target_user_id": ID конкретного исполнителя. 
-      Если не передан — действие применяется ко всем участникам, сдавшим отчет ('review'), либо ко всем участникам задачи.
-    - action = 'approve': ставит оценку (1-10) и переводит в 'completed'.
-    - action = 'reject': возвращает в 'in_progress' с обязательным комментарием (reviewer_comment).
-    - action = 'extend_deadline': продлевает общий дедлайн задачи.
-    """
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    if not current_user or not current_user.can_assign:
-        return jsonify({'status': 'error', 'message': 'Только руководитель может проверять и оценивать задачи'}), 403
-
-    task = db.session.get(Task, task_id)
-    if not task:
-        return jsonify({'status': 'error', 'message': 'Задача не найдена'}), 404
-
-    data = request.get_json()
-    if not data:
-        return jsonify({'status': 'error', 'message': 'Пустой запрос'}), 400
-
-    action = data.get('action')
-    comment = data.get('reviewer_comment', '').strip()
-    target_user_id = data.get('target_user_id') or data.get('assignee_id')
-
-    # Выбираем, кого именно проверяем
-    target_assignments = []
-    if target_user_id:
-        ta = TaskAssignee.query.filter_by(task_id=task.id, user_id=int(target_user_id)).first()
-        if not ta:
-            return jsonify({'status': 'error', 'message': 'Указанный сотрудник не назначен на эту задачу'}), 404
-        target_assignments = [ta]
-    else:
-        # Если конкретный сотрудник не указан: берем тех, кто на проверке ('review'), 
-        # а если таких нет — всех участников задачи
-        in_review = [a for a in task.assignments if a.status == 'review']
-        target_assignments = in_review if in_review else list(task.assignments)
-
-    # ВАРИАНТ 1: Принять работу и выставить баллы (1-10)
-    if action == 'approve':
-        score = data.get('score')
-        try:
-            score_int = int(score)
-            if not (1 <= score_int <= 10):
-                raise ValueError
-        except (TypeError, ValueError):
-            return jsonify({'status': 'error', 'message': 'Оценка должна быть целым числом от 1 до 10'}), 400
-
-        now = datetime.now()
-        for a in target_assignments:
-            a.score = score_int
-            a.status = 'completed'
-            a.completed_at = now
-            if comment:
-                a.reviewer_comment = comment
-            if not a.accepted_at:
-                a.accepted_at = now
-            if not a.submitted_at:
-                a.submitted_at = now
-
-        if comment:
-            task.reviewer_comment = comment
-        task.sync_aggregate_state()
-        db.session.commit()
-
-        who_str = ", ".join(a.user.username for a in target_assignments if a.user)
-        log_action(current_user.id, current_user.username, 'CRM', f'Задача #{task.id} принята у [{who_str}] с оценкой {score_int}/10')
-
-        return jsonify({
-            'status': 'success',
-            'message': f'Работа принята (оценка: {score_int}/10)!',
-            'task': task.to_dict()
-        })
-
-    # ВАРИАНТ 2: Вернуть задачу на доработку (конкретному человеку или всем сдавшим)
-    elif action == 'reject':
-        if not comment:
-            return jsonify({
-                'status': 'error', 
-                'message': 'Пожалуйста, укажите в комментарии, что именно нужно переделать!'
-            }), 400
-
-        new_deadline_raw = data.get('new_deadline')
-        if new_deadline_raw:
-            new_dt = parse_deadline(new_deadline_raw)
-            if not new_dt:
-                return jsonify({'status': 'error', 'message': 'Неверный формат новой даты дедлайна'}), 400
-            task.deadline = new_dt
-
-        for a in target_assignments:
-            a.reviewer_comment = comment
-            a.status = 'in_progress'
-            a.completed_at = None
-            a.score = None
-            if not a.accepted_at:
-                a.accepted_at = datetime.now()
-
-        task.reviewer_comment = comment
-        task.sync_aggregate_state()
-        db.session.commit()
-
-        who_str = ", ".join(a.user.username for a in target_assignments if a.user)
-        log_action(current_user.id, current_user.username, 'CRM', f'Задача #{task.id} возвращена на доработку [{who_str}]: {comment[:50]}')
-
-        return jsonify({
-            'status': 'success',
-            'message': 'Задача возвращена на доработку с вашим комментарием!',
-            'task': task.to_dict()
-        })
-
-    # ВАРИАНТ 3: Продлить дедлайн задачи
-    elif action == 'extend_deadline':
-        new_deadline_raw = data.get('new_deadline')
-        new_dt = parse_deadline(new_deadline_raw)
-        if not new_dt:
-            return jsonify({'status': 'error', 'message': 'Укажите корректную дату нового дедлайна'}), 400
-
-        task.deadline = new_dt
-        if comment:
-            task.reviewer_comment = comment
-            for a in target_assignments:
-                a.reviewer_comment = comment
-        db.session.commit()
-
-        log_action(current_user.id, current_user.username, 'CRM', f'Продлен срок задачи #{task.id} до {new_dt.strftime("%d.%m.%Y %H:%M")}')
-
-        return jsonify({
-            'status': 'success',
-            'message': 'Срок выполнения задачи успешно обновлен!',
-            'task': task.to_dict()
-        })
-
-    return jsonify({'status': 'error', 'message': 'Неизвестное действие (ожидается approve, reject или extend_deadline)'}), 400
-
-
-@app.route('/api/tasks/timeline', methods=['GET'])
-def api_get_timeline():
-    """
-    Диаграмма Таймлайна с поддержкой групповых задач:
-    Если задача назначена 3 сотрудникам, она появится на дорожке у каждого из этих 3 сотрудников,
-    причем цвет полоски (visual_status) у каждого будет отражать ЕГО ЛИЧНЫЙ статус по этой задаче!
-    """
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    if not current_user or current_user.role_name == 'viewer':
-        return jsonify({'status': 'error', 'message': 'Нет доступа к таймлайну задач'}), 403
-
-    now = datetime.now()
-    month_param = request.args.get('month')
-    start_param = request.args.get('start_date')
-    end_param = request.args.get('end_date')
-
-    try:
-        if start_param and end_param:
-            period_start = datetime.strptime(start_param, '%Y-%m-%d').date()
-            period_end = datetime.strptime(end_param, '%Y-%m-%d').date()
-        elif month_param and re.match(r'^\d{4}-\d{2}$', month_param):
-            y, m = map(int, month_param.split('-'))
-            period_start = datetime(y, m, 1).date()
-            if m == 12:
-                period_end = (datetime(y + 1, 1, 1) - timedelta(days=1)).date()
-            else:
-                period_end = (datetime(y, m + 1, 1) - timedelta(days=1)).date()
-        else:
-            period_start = datetime(now.year, now.month, 1).date()
-            if now.month == 12:
-                period_end = (datetime(now.year + 1, 1, 1) - timedelta(days=1)).date()
-            else:
-                period_end = (datetime(now.year, now.month + 1, 1) - timedelta(days=1)).date()
-    except ValueError:
-        return jsonify({'status': 'error', 'message': 'Неверный формат дат периода'}), 400
-
-    if period_end < period_start:
-        period_start, period_end = period_end, period_start
-
-    total_days = (period_end - period_start).days + 1
-
-    days_grid = []
-    for i in range(total_days):
-        curr_d = period_start + timedelta(days=i)
-        days_grid.append({
-            'date': curr_d.strftime('%Y-%m-%d'),
-            'day': curr_d.day,
-            'weekday': curr_d.weekday(),
-            'is_weekend': curr_d.weekday() in (5, 6),
-            'is_today': (curr_d == now.date())
-        })
-
-    only_me = request.args.get('only_me') == 'true' or not current_user.can_assign
-    if only_me:
-        users_list = [current_user]
-    else:
-        users_list = User.query.join(Role).filter(
-            Role.name != 'viewer'
-        ).order_by(User.full_name.asc().nulls_last(), User.username.asc()).all()
-
-    employees_timeline = []
-
-    for emp in users_list:
-        # Находим все задачи, где сотрудник является участником через TaskAssignee
-        emp_tasks = Task.query.filter(
-            Task.assignments.any(TaskAssignee.user_id == emp.id)
-        ).all()
-        visible_tasks = []
-
-        for t in emp_tasks:
-            # Берем личную запись сотрудника, чтобы знать его личную дату сдачи
-            personal_a = next((a for a in t.assignments if a.user_id == emp.id), None)
-            t_start = (t.created_at or now).date()
-            
-            if t.deadline:
-                t_end = t.deadline.date()
-            elif personal_a and personal_a.completed_at:
-                t_end = personal_a.completed_at.date()
-            elif t.completed_at:
-                t_end = t.completed_at.date()
-            else:
-                t_end = max(t_start, now.date())
-
-            if t_end < t_start:
-                t_end = t_start
-
-            if t_end < period_start or t_start > period_end:
-                continue
-
-            vis_start = max(t_start, period_start)
-            vis_end = min(t_end, period_end)
-
-            start_idx = (vis_start - period_start).days
-            duration_days = (vis_end - vis_start).days + 1
-
-            # Важно: передаем for_user_id=emp.id, чтобы полоска на таймлайне красилась в ЛИЧНЫЙ статус этого сотрудника!
-            task_item = t.to_dict(for_user_id=emp.id)
-            task_item.update({
-                'real_start_date': t_start.strftime('%Y-%m-%d'),
-                'real_end_date': t_end.strftime('%Y-%m-%d'),
-                'visible_start_date': vis_start.strftime('%Y-%m-%d'),
-                'visible_end_date': vis_end.strftime('%Y-%m-%d'),
-                'start_day_index': start_idx,
-                'grid_column_start': start_idx + 1,
-                'duration_days': duration_days,
-                'clipped_left': t_start < period_start,
-                'clipped_right': t_end > period_end,
-                '_sort_start': vis_start,
-                '_sort_end': vis_end
-            })
-            visible_tasks.append(task_item)
-
-        # Алгоритм раскладки по непересекающимся видеодорожкам
-        visible_tasks.sort(key=lambda x: (x['_sort_start'], -x['duration_days']))
-
-        tracks = []
-        track_last_end = []
-
-        for item in visible_tasks:
-            v_start = item.pop('_sort_start')
-            v_end = item.pop('_sort_end')
-
-            placed_track_idx = None
-            for idx, last_end_date in enumerate(track_last_end):
-                if last_end_date < v_start:
-                    placed_track_idx = idx
-                    track_last_end[idx] = v_end
-                    tracks[idx].append(item)
-                    break
-
-            if placed_track_idx is None:
-                placed_track_idx = len(tracks)
-                track_last_end.append(v_end)
-                tracks.append([item])
-
-            item['track_index'] = placed_track_idx
-
-        display_name = emp.full_name or emp.username
-        words = [w for w in display_name.split() if w]
-        if len(words) >= 2:
-            initials = (words[0][0] + words[1][0]).upper()
-        else:
-            initials = display_name[:2].upper()
-
-        employees_timeline.append({
-            'user_id': emp.id,
-            'username': emp.username,
-            'full_name': display_name,
-            'initials': initials,
-            'role': emp.role_name,
-            'tracks_count': max(1, len(tracks)),
-            'tracks': tracks,
-            'tasks_flat': visible_tasks
-        })
-
-    return jsonify({
-        'status': 'success',
-        'period': {
-            'start_date': period_start.strftime('%Y-%m-%d'),
-            'end_date': period_end.strftime('%Y-%m-%d'),
-            'total_days': total_days
-        },
-        'days_grid': days_grid,
-        'employees': employees_timeline
-    })
-
-
-@app.route('/api/tasks/<int:task_id>/delete', methods=['DELETE', 'POST'])
-def api_delete_task(task_id):
-    """Удаление задачи руководителем (вместе со всеми файлами участников)"""
-    if 'user_id' not in session:
-        return jsonify({'status': 'error', 'message': 'Не авторизован'}), 401
-
-    current_user = db.session.get(User, session['user_id'])
-    if not current_user or not current_user.can_assign:
-        return jsonify({'status': 'error', 'message': 'Нет прав на удаление задач'}), 403
-
-    task = db.session.get(Task, task_id)
-    if not task:
-        return jsonify({'status': 'error', 'message': 'Задача не найдена'}), 404
-
-    for a in task.assignments:
-        if a.attachment_path and os.path.exists(a.attachment_path):
-            try:
-                os.remove(a.attachment_path)
-            except OSError:
-                pass
-
-    if task.attachment_path and os.path.exists(task.attachment_path):
-        try:
-            os.remove(task.attachment_path)
-        except OSError:
-            pass
-
-    task_title = task.title
-    db.session.delete(task)
-    db.session.commit()
-
-    log_action(current_user.id, current_user.username, 'CRM', f'Удалена задача #{task_id} ("{task_title[:40]}")')
-
-    return jsonify({'status': 'success', 'message': 'Задача успешно удалена'})
-
-
-@app.route('/api/tasks/<int:task_id>/attachment', methods=['GET'])
-def download_task_attachment(task_id):
-    """
-    Защищенное скачивание файла отчета.
-    Поддерживает параметр ?user_id=<id>, чтобы начальник мог скачать файл конкретного участника групповой задачи.
-    """
-    if 'user_id' not in session:
-        return "Доступ запрещен", 403
-
-    current_user = db.session.get(User, session['user_id'])
-    task = db.session.get(Task, task_id)
-    if not task:
-        return "Задача не найдена", 404
-
-    is_participant = any(a.user_id == current_user.id for a in task.assignments)
-    if not is_participant and not current_user.can_assign:
-        log_action(current_user.id, current_user.username, 'ВТОРЖЕНИЕ', f'Попытка скачать чужой отчет по задаче #{task.id}')
-        return "У вас нет прав для скачивания этого файла", 403
-
-    target_uid = request.args.get('user_id', type=int)
-    file_path = None
-
-    if target_uid:
-        ta = next((a for a in task.assignments if a.user_id == target_uid), None)
-        if ta and ta.attachment_path:
-            file_path = ta.attachment_path
-    else:
-        # Если user_id не указан — ищем файл текущего юзера, либо первый доступный
-        my_ta = next((a for a in task.assignments if a.user_id == current_user.id and a.attachment_path), None)
-        if my_ta:
-            file_path = my_ta.attachment_path
-        else:
-            any_ta = next((a for a in task.assignments if a.attachment_path), None)
-            file_path = any_ta.attachment_path if any_ta else task.attachment_path
-
-    if not file_path or not os.path.exists(file_path):
-        return "Файл не найден", 404
-
-    return send_file(
-        file_path,
-        as_attachment=True,
-        download_name=os.path.basename(file_path)
-    )
+# Подключаем весь модуль CRM, коэффициентов, аналитики, Ганта и Excel-выгрузки
+init_crm_routes(app, db, User, Role, Task, TaskAssignee, log_action, TASKS_UPLOAD_FOLDER)
 
 @app.route('/admin/delete_user/<int:user_id>', methods=['POST'])
 def delete_user(user_id):
