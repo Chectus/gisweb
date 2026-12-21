@@ -330,9 +330,14 @@
                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-filter="review">На проверке</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-filter="completed">Выполненные</button>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="refresh-tasks-btn">
-                            <i class="bi bi-arrow-clockwise me-1"></i>Обновить
-                        </button>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="open-my-work-card-btn">
+                                <i class="bi bi-person-vcard me-1"></i>Моя рабочая карта
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="refresh-tasks-btn">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Обновить
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -408,6 +413,27 @@
             </div>
         </div>
     </div>
+    <!-- Модальное окно: Моя рабочая карта -->
+    <div class="modal fade" id="myWorkCardModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-bottom border-opacity-25">
+                    <h5 class="modal-title fw-bold mb-0" style="color: var(--geo-dark);">
+                        <i class="bi bi-person-vcard-fill me-2" style="color: var(--geo-main);"></i>Моя рабочая карта
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                </div>
+                <div class="modal-body p-4" id="myWorkCardBody"></div>
+                <div class="modal-footer border-top border-opacity-25">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Закрыть</button>
+                    <button type="button" class="btn btn-geo rounded-pill px-4" id="btnPrintMyWorkCard">
+                        <i class="bi bi-printer-fill me-2"></i>Печать / PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="workCardPrintArea"></div>
     {% endif %}
     
     <!-- Подключение Bootstrap JS и скрипта темы -->
@@ -459,6 +485,16 @@
         document.addEventListener('DOMContentLoaded', () => {
             let allMyTasks = [];
             let currentFilter = 'all';
+            let lastMyStats = {};
+            const myWorkCardEl = document.getElementById('myWorkCardModal');
+            const myWorkCardModal = myWorkCardEl ? new bootstrap.Modal(myWorkCardEl) : null;
+
+            function getDifficultyBadge(difficulty) {
+                const d = Number(difficulty || 1.0);
+                if (d >= 2.0) return `<span class="badge badge-diff-high rounded-pill px-2 py-1"><i class="bi bi-fire me-1"></i>Сложность ×${d.toFixed(1)}</span>`;
+                if (d >= 1.5) return `<span class="badge badge-diff-medium rounded-pill px-2 py-1"><i class="bi bi-lightning-fill me-1"></i>Сложность ×${d.toFixed(1)}</span>`;
+                return `<span class="badge badge-diff-normal rounded-pill px-2 py-1">Сложность ×${d.toFixed(1)}</span>`;
+            }
 
             const tasksContainer = document.getElementById('my-tasks-container');
             const filterContainer = document.getElementById('my-tasks-filter');
@@ -523,6 +559,7 @@
 
                     // Отрисовка дашборда эффективности (stats)
                     const stats = data.stats || {};
+                    lastMyStats = stats;
                     document.getElementById('stat-pending').textContent = stats.pending_count ?? 0;
                     document.getElementById('stat-in-progress').textContent = stats.in_progress_count ?? 0;
                     document.getElementById('stat-review').textContent = stats.review_count ?? 0;
@@ -579,10 +616,13 @@
                     const authorName = task.author_full_name || task.author_username || 'Руководитель';
                     
                     // Блок оценки (для завершенных задач)
-                    const scoreBadge = task.score !== null && task.score !== undefined
-                        ? `<span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">
-                               <i class="bi bi-star-fill me-1"></i>Оценка: ${task.score} / 10
-                           </span>`
+                    const finalVal = (task.final_score !== null && task.final_score !== undefined) ? task.final_score : task.score;
+                    let scoreText = finalVal !== null && finalVal !== undefined ? `${finalVal} / 10` : null;
+                    if (scoreText && task.raw_score !== null && task.raw_score !== undefined && Number(task.raw_score) !== Number(finalVal)) {
+                        scoreText = `${finalVal} / 10 (база ${task.raw_score}${task.is_overdue ? ', просрочка ×0.8' : ''})`;
+                    }
+                    const scoreBadge = scoreText
+                        ? `<span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold"><i class="bi bi-star-fill me-1"></i>Оценка: ${escapeHtml(scoreText)}</span>`
                         : '';
 
                     // Блок замечания руководителя (выводится, если task.is_revision === true или есть текст в task.reviewer_comment)
@@ -656,6 +696,7 @@
                                             <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
                                                 <span class="text-muted small fw-bold">#${task.id}</span>
                                                 ${getStatusBadges(task)}
+                                                ${getDifficultyBadge(task.difficulty)}
                                                 ${(task.is_group_task && task.progress) ? `
                                                     <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1">
                                                         <i class="bi bi-people-fill me-1"></i>Готово: ${escapeHtml(task.progress.label)}
@@ -842,6 +883,50 @@
                 if (tasksTabBtn) {
                     new bootstrap.Tab(tasksTabBtn).show();
                 }
+            }
+            
+            const openMyCardBtn = document.getElementById('open-my-work-card-btn');
+            if (openMyCardBtn && myWorkCardModal) {
+                openMyCardBtn.addEventListener('click', () => {
+                    const rows = allMyTasks.map((t, i) => {
+                        const sc = (t.final_score !== null && t.final_score !== undefined) ? t.final_score : t.score;
+                        return `
+                            <tr>
+                                <td>${i + 1}</td>
+                                <td><strong>#${t.id} ${escapeHtml(t.title)}</strong></td>
+                                <td class="text-center">×${Number(t.difficulty || 1.0).toFixed(1)}</td>
+                                <td class="small">${escapeHtml(t.deadline || '—')}</td>
+                                <td>${getStatusBadges(t)}</td>
+                                <td class="fw-bold">${sc !== null && sc !== undefined ? `${sc} / 10` : '—'}</td>
+                            </tr>`;
+                    }).join('') || '<tr><td colspan="6" class="text-center text-muted py-3">Задач пока нет</td></tr>';
+
+                    document.getElementById('myWorkCardBody').innerHTML = `
+                        <div class="mb-3 pb-2 border-bottom d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="text-uppercase text-muted small fw-bold">Рабочая карта сотрудника</div>
+                                <h5 class="fw-bold mb-0">{{ user.full_name or user.username }}</h5>
+                            </div>
+                            <div class="small text-muted">Средний балл: <strong>${lastMyStats.average_score ?? '—'}</strong> · Выполнено: <strong>${lastMyStats.completed_count ?? 0}</strong> · Просрочено: <strong>${lastMyStats.overdue_count ?? 0}</strong></div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr><th>№</th><th>Задача</th><th class="text-center">Сложн.</th><th>Дедлайн</th><th>Статус</th><th>Балл</th></tr>
+                                </thead>
+                                <tbody>${rows}</tbody>
+                            </table>
+                        </div>`;
+                    myWorkCardModal.show();
+                });
+            }
+
+            const btnPrintMyCard = document.getElementById('btnPrintMyWorkCard');
+            if (btnPrintMyCard) {
+                btnPrintMyCard.addEventListener('click', () => {
+                    document.getElementById('workCardPrintArea').innerHTML = document.getElementById('myWorkCardBody').innerHTML;
+                    window.print();
+                });
             }
 
             // Первичная загрузка задач при открытии страницы
