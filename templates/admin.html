@@ -315,8 +315,20 @@
                                 <label class="form-label small fw-bold" style="color: var(--geo-main);">Название задачи <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="crmTaskTitle" required placeholder="Например: Сводный отчет по Забайкалью">
                                 
-                                <label class="form-label small fw-bold mt-3" style="color: var(--geo-main);">Дедлайн (опционально)</label>
-                                <input type="datetime-local" class="form-control" id="crmTaskDeadline">
+                                <div class="row g-2 mt-2">
+                                    <div class="col-sm-7">
+                                        <label class="form-label small fw-bold mb-1" style="color: var(--geo-main);">Дедлайн (опционально)</label>
+                                        <input type="datetime-local" class="form-control" id="crmTaskDeadline">
+                                    </div>
+                                    <div class="col-sm-5">
+                                        <label class="form-label small fw-bold mb-1" style="color: var(--geo-main);">Сложность</label>
+                                        <select class="form-select" id="crmTaskDifficulty">
+                                            <option value="1.0" selected>×1.0 Обычная</option>
+                                            <option value="1.5">×1.5 Повышенная</option>
+                                            <option value="2.0">×2.0 Высокая</option>
+                                        </select>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="col-md-7">
@@ -465,16 +477,29 @@
                             </div>
                         </div>
 
-                        <!-- Легенда цветовых статусов visual_status -->
-                        <div class="d-flex flex-wrap align-items-center gap-3 mb-3 small text-muted">
-                            <span class="fw-bold text-secondary">Статусы:</span>
-                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-pending"></i> Не принята</span>
-                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-in_progress"></i> В работе</span>
-                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-revision"></i> На доработке</span>
-                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-review"></i> На проверке</span>
-                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_on_time"></i> Выполнена вовремя</span>
-                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_late"></i> Сдана с просрочкой</span>
-                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-overdue"></i> Просрочена (не сдана)</span>
+                        <!-- Легенда цветовых статусов + кнопки быстрой прокрутки -->
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div class="d-flex flex-wrap align-items-center gap-3 small text-muted">
+                                <span class="fw-bold text-secondary">Статусы:</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-pending"></i> Не принята</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-in_progress"></i> В работе</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-revision"></i> На доработке</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-review"></i> На проверке</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_on_time"></i> Выполнена вовремя</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_late"></i> Сдана с просрочкой</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-overdue"></i> Просрочена (не сдана)</span>
+                            </div>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Прокрутка таймлайна">
+                                <button type="button" class="btn btn-outline-secondary" id="btnTimelineScrollLeft" title="Прокрутить влево">
+                                    <i class="bi bi-chevron-left"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-primary" id="btnTimelineScrollToday" title="Прокрутить к текущему дню">
+                                    К сегодня
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" id="btnTimelineScrollRight" title="Прокрутить вправо">
+                                    <i class="bi bi-chevron-right"></i>
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Контейнер отрисовки CSS Grid Таймлайна -->
@@ -633,6 +658,7 @@
                                 <option value="1">1 — Минимальный балл</option>
                             </select>
                             <div class="form-text small mt-1">Задача перейдет в статус «Выполнена», а баллы пойдут в KPI сотрудника.</div>
+                            <div id="crmScorePenaltyPreview" class="alert small py-2 px-3 mt-2 mb-0 d-none"></div>
                         </div>
 
                         <!-- Блок комментария руководителя (обязателен при reject, опционален при approve) -->
@@ -665,6 +691,40 @@
         </div>
     </div>
     
+    <!-- ================================================================= -->
+    <!-- МОДАЛЬНОЕ ОКНО: РАБОЧАЯ КАРТА И ХАРАКТЕРИСТИКА СОТРУДНИКА         -->
+    <!-- ================================================================= -->
+    <div class="modal fade" id="workCardModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-bottom border-opacity-25">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" style="color: var(--geo-dark);">
+                            <i class="bi bi-person-vcard-fill me-2" style="color: var(--geo-main);"></i>Рабочая карта сотрудника
+                        </h5>
+                        <small class="text-muted" id="workCardModalSubtitle"></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                </div>
+                <div class="modal-body p-4" id="workCardModalBody">
+                    <div class="text-center py-5 text-muted">
+                        <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                        Формирование рабочей карты...
+                    </div>
+                </div>
+                <div class="modal-footer border-top border-opacity-25">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Закрыть</button>
+                    <button type="button" class="btn btn-geo rounded-pill px-4" id="btnPrintWorkCard">
+                        <i class="bi bi-printer-fill me-2"></i>Печать / Сохранить PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Скрытый контейнер для чистой печати Рабочей карты -->
+    <div id="workCardPrintArea"></div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
     
@@ -1076,8 +1136,10 @@
     document.addEventListener('DOMContentLoaded', () => {
         let allLabTasks = [];
         let timelineTasksMap = {};
+        let timelineEmployeesMap = {};
+        let currentTimelinePeriod = null;
+        let currentReviewContext = { isOverdue: false, isRevision: false, difficulty: 1.0, isBulkGroup: false, hasOverdueInGroup: false };
 
-        const assigneeSelectCreate = document.getElementById('crmTaskAssignee');
         const assigneeSelectFilter = document.getElementById('filterAssignee');
         const crmTasksContainer = document.getElementById('crmTasksContainer');
         const crmReviewBadge = document.getElementById('crm-review-badge');
@@ -1087,6 +1149,9 @@
         const reviewModal = reviewModalEl ? new bootstrap.Modal(reviewModalEl) : null;
         const reviewForm = document.getElementById('crmReviewForm');
 
+        const workCardModalEl = document.getElementById('workCardModal');
+        const workCardModal = workCardModalEl ? new bootstrap.Modal(workCardModalEl) : null;
+
         function escapeHtml(str) {
             if (!str) return '';
             const div = document.createElement('div');
@@ -1094,7 +1159,6 @@
             return div.innerHTML;
         }
 
-        // Вычисление visual_status для цветовой индикации
         function resolveVisualStatus(task) {
             if (task.visual_status) return task.visual_status;
             if (task.is_overdue && task.status !== 'completed') return 'overdue';
@@ -1103,7 +1167,7 @@
             return task.status || 'pending';
         }
 
-        function getStatusBadges(task) {
+        function getStatusLabelRu(task) {
             const vStatus = resolveVisualStatus(task);
             const labels = {
                 'pending': 'Не принята (Новая)',
@@ -1114,8 +1178,12 @@
                 'completed_late': 'Выполнена с просрочкой',
                 'overdue': 'Просрочена'
             };
+            return labels[vStatus] || task.status || '—';
+        }
 
-            const mainLabel = labels[vStatus] || task.status;
+        function getStatusBadges(task) {
+            const vStatus = resolveVisualStatus(task);
+            const mainLabel = getStatusLabelRu(task);
             let html = `<span class="badge status-${escapeHtml(vStatus)} rounded-pill px-3 py-1">${escapeHtml(mainLabel)}</span>`;
 
             if (task.is_revision && vStatus !== 'revision') {
@@ -1125,6 +1193,128 @@
                 html += ` <span class="badge status-overdue rounded-pill px-2 py-1 ms-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>Просрочена</span>`;
             }
             return html;
+        }
+
+        // Бейдж сложности задачи (1.0 / 1.5 / 2.0)
+        function getDifficultyBadge(difficulty) {
+            const d = Number(difficulty || 1.0);
+            if (d >= 2.0) {
+                return `<span class="badge badge-diff-high rounded-pill px-2 py-1" title="Коэффициент сложности в KPI"><i class="bi bi-fire me-1"></i>Сложность ×${d.toFixed(1)}</span>`;
+            }
+            if (d >= 1.5) {
+                return `<span class="badge badge-diff-medium rounded-pill px-2 py-1" title="Коэффициент сложности в KPI"><i class="bi bi-lightning-fill me-1"></i>Сложность ×${d.toFixed(1)}</span>`;
+            }
+            return `<span class="badge badge-diff-normal rounded-pill px-2 py-1" title="Коэффициент сложности в KPI">Сложность ×${d.toFixed(1)}</span>`;
+        }
+
+        // Отображение оценки с учётом штрафных коэффициентов (raw_score vs final_score)
+        function formatScoreDisplay(obj) {
+            const finalVal = (obj.final_score !== null && obj.final_score !== undefined) ? obj.final_score : obj.score;
+            if (finalVal === null || finalVal === undefined) return null;
+
+            const rawVal = obj.raw_score;
+            if (rawVal !== null && rawVal !== undefined && Number(rawVal) !== Number(finalVal)) {
+                const reason = obj.is_overdue ? 'просрочка ×0.8' : 'штраф';
+                return `${finalVal} / 10 (база ${rawVal}, ${reason})`;
+            }
+            return `${finalVal} / 10`;
+        }
+
+        // Проверка системного риска на групповой задаче (бэк или клиентский fallback)
+        function getManagementAlertReason(task) {
+            if (task.management_alert && task.management_alert.triggered) {
+                return task.management_alert.reason || 'Все исполнители испытывают трудности со сроками или требованиями.';
+            }
+            const assignees = Array.isArray(task.assignees) ? task.assignees : [];
+            if (task.is_group_task && assignees.length >= 2) {
+                const allOverdue = assignees.every(a => a.is_overdue);
+                const struggling = assignees.filter(a => a.is_overdue || a.is_revision || resolveVisualStatus(a) === 'overdue').length;
+                if (allOverdue || (struggling / assignees.length) >= 0.75) {
+                    return 'Все или большинство исполнителей не укладываются в срок или возвращены на доработку. Рекомендуется проверить ясность ТЗ, реалистичность дедлайна или декомпозировать задачу.';
+                }
+            }
+            return null;
+        }
+
+        // Расчёт характеристики сотрудника для Ганта (берёт emp.stats от бэка или считает сам)
+        function resolveEmployeeStats(emp) {
+            if (emp.stats && typeof emp.stats === 'object') {
+                return emp.stats;
+            }
+            const seen = new Map();
+            (emp.tracks || []).forEach(track => {
+                (track || []).forEach(t => {
+                    if (!seen.has(t.id)) seen.set(t.id, t);
+                });
+            });
+            const uniqueTasks = Array.from(seen.values());
+            let completedOnTime = 0, completedLate = 0, overdueActive = 0, revisions = 0;
+            let weightedSum = 0, weightTotal = 0;
+
+            uniqueTasks.forEach(t => {
+                const vs = resolveVisualStatus(t);
+                if (vs === 'completed_on_time') completedOnTime++;
+                else if (vs === 'completed_late') completedLate++;
+                else if (vs === 'overdue' || (t.is_overdue && t.status !== 'completed')) overdueActive++;
+                if (t.is_revision) revisions++;
+
+                const sc = (t.final_score !== null && t.final_score !== undefined) ? t.final_score : t.score;
+                if (sc !== null && sc !== undefined) {
+                    const w = Number(t.difficulty || 1.0);
+                    weightedSum += Number(sc) * w;
+                    weightTotal += w;
+                }
+            });
+
+            const finishedOrOverdue = completedOnTime + completedLate + overdueActive;
+            return {
+                avg_score: weightTotal > 0 ? Math.round((weightedSum / weightTotal) * 10) / 10 : null,
+                total_tasks: uniqueTasks.length,
+                completed_on_time: completedOnTime,
+                completed_late: completedLate,
+                overdue_active: overdueActive,
+                revisions_count: revisions,
+                reliability_pct: finishedOrOverdue > 0 ? Math.round((completedOnTime / finishedOrOverdue) * 100) : null
+            };
+        }
+
+        // Пересчёт предпросмотра штрафа в модальном окне оценки
+        function updateScorePenaltyPreview() {
+            const previewEl = document.getElementById('crmScorePenaltyPreview');
+            const scoreSelect = document.getElementById('crmApproveScore');
+            if (!previewEl || !scoreSelect) return;
+
+            const raw = Number(scoreSelect.value || 10);
+            const { isOverdue, isRevision, difficulty, isBulkGroup, hasOverdueInGroup } = currentReviewContext;
+
+            previewEl.classList.remove('d-none', 'alert-warning', 'alert-success', 'alert-info');
+
+            if (isBulkGroup && hasOverdueInGroup) {
+                const penalized = Math.max(1.0, Math.round(raw * 0.8 * 10) / 10);
+                previewEl.classList.add('alert-warning');
+                previewEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i>Массовое принятие: для просрочивших участников применится коэффициент <strong>×0.8</strong> (итог <strong>${penalized} / 10</strong>), для сдавших вовремя — <strong>${raw} / 10</strong>. Вес сложности: <strong>×${difficulty.toFixed(1)}</strong>.`;
+                return;
+            }
+
+            const kTime = isOverdue ? 0.8 : 1.0;
+            const revPenalty = isRevision ? 0.5 : 0;
+            const finalScore = Math.max(1.0, Math.round((raw * kTime - revPenalty) * 10) / 10);
+
+            if (isOverdue || isRevision) {
+                const parts = [];
+                if (isOverdue) parts.push('просрочка ×0.8');
+                if (isRevision) parts.push('доработка −0.5');
+                previewEl.classList.add('alert-warning');
+                previewEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i>Учтены коэффициенты (${parts.join(', ')}). Итоговый балл в KPI: <strong>${finalScore} / 10</strong> (сложность ×${difficulty.toFixed(1)}).`;
+            } else {
+                previewEl.classList.add('alert-success');
+                previewEl.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Сдано в срок без штрафов. Итоговый балл в KPI: <strong>${finalScore} / 10</strong> (сложность ×${difficulty.toFixed(1)}).`;
+            }
+        }
+
+        const approveScoreSelect = document.getElementById('crmApproveScore');
+        if (approveScoreSelect) {
+            approveScoreSelect.addEventListener('change', updateScorePenaltyPreview);
         }
 
         const assigneesListEl = document.getElementById('crmTaskAssigneesList');
@@ -1178,6 +1368,7 @@
                 assigneesListEl.innerHTML = '<div class="text-danger small">Ошибка загрузки списка</div>';
             }
         }
+
         // 2. Получение всех задач лаборатории (GET /api/tasks/all)
         async function loadAllTasks() {
             const assigneeId = document.getElementById('filterAssignee').value;
@@ -1248,28 +1439,39 @@
                 const assignees = Array.isArray(task.assignees) ? task.assignees : [];
                 const isGroup = task.is_group_task === true;
 
-                // 1. Бейдж прогресса групповой задачи рядом со статусом
                 const groupProgressBadge = (isGroup && task.progress)
                     ? `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1">
                            <i class="bi bi-people-fill me-1"></i>Готово: ${escapeHtml(task.progress.label)}
                        </span>`
                     : '';
 
-                // Оценка в правом верхнем углу (для одиночной задачи)
-                const singleScoreBadge = (!isGroup && task.score !== null && task.score !== undefined)
+                const singleScoreText = !isGroup ? formatScoreDisplay(task) : null;
+                const singleScoreBadge = singleScoreText
                     ? `<span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">
-                           <i class="bi bi-star-fill me-1"></i>Оценка: ${task.score} / 10
+                           <i class="bi bi-star-fill me-1"></i>Оценка: ${escapeHtml(singleScoreText)}
                        </span>`
                     : '';
 
-                // 2. Чипсы участников с кружком личного visual_status
+                // Плашка системного риска для групповой задачи
+                const managementRiskReason = getManagementAlertReason(task);
+                const managementRiskHtml = managementRiskReason
+                    ? `<div class="management-risk-alert p-3 mb-3 small d-flex align-items-start gap-2">
+                           <i class="bi bi-exclamation-diamond-fill fs-5 flex-shrink-0 mt-0"></i>
+                           <div>
+                               <div class="fw-bold mb-1">Системный риск постановки задачи</div>
+                               <div>${escapeHtml(managementRiskReason)}</div>
+                           </div>
+                       </div>`
+                    : '';
+
                 let assigneesChipsHtml = '';
                 if (assignees.length > 0) {
                     const chips = assignees.map(a => {
                         const aStatus = resolveVisualStatus(a);
                         const aName = a.full_name || a.username;
-                        const aScore = (a.score !== null && a.score !== undefined)
-                            ? ` <span class="fw-bold text-warning ms-1"><i class="bi bi-star-fill"></i> ${a.score}/10</span>`
+                        const aScoreStr = formatScoreDisplay(a);
+                        const aScore = aScoreStr
+                            ? ` <span class="fw-bold text-warning ms-1"><i class="bi bi-star-fill"></i> ${escapeHtml(aScoreStr)}</span>`
                             : '';
 
                         return `
@@ -1295,7 +1497,6 @@
                         </div>`;
                 }
 
-                // 3. Блоки отчетов и замечаний по каждому участнику
                 let reportsBlockHtml = '';
                 if (assignees.length > 0) {
                     const activeReports = assignees.filter(a => 
@@ -1319,7 +1520,6 @@
                                    </div>`
                                 : '';
 
-                            // Индивидуальные кнопки для конкретного участника (передают target_user_id)
                             let individualBtns = '';
                             if (a.status === 'review') {
                                 individualBtns = `
@@ -1361,7 +1561,6 @@
                             </div>`;
                     }
                 } else {
-                    // Fallback для старого формата без массива assignees
                     if (task.is_revision || (task.reviewer_comment && task.reviewer_comment.trim() !== '')) {
                         reportsBlockHtml += `
                             <div class="reviewer-comment-box mb-3">
@@ -1379,7 +1578,6 @@
                     }
                 }
 
-                // 4. Общие кнопки внизу карточки (без target_user_id — применяются ко всем в статусе review)
                 const hasAnyoneInReview = task.status === 'review' || assignees.some(a => a.status === 'review');
                 let bottomActionsHtml = '';
 
@@ -1417,6 +1615,7 @@
                                         <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
                                             <span class="text-muted small fw-bold">#${task.id}</span>
                                             ${getStatusBadges(task)}
+                                            ${getDifficultyBadge(task.difficulty)}
                                             ${groupProgressBadge}
                                         </div>
                                         <h5 class="fw-bold mb-1" style="color: var(--geo-dark);">${escapeHtml(task.title)}</h5>
@@ -1428,6 +1627,7 @@
                                     <div>${singleScoreBadge}</div>
                                 </div>
 
+                                ${managementRiskHtml}
                                 ${task.description ? `<p class="text-muted small mb-3" style="white-space: pre-wrap;">${escapeHtml(task.description)}</p>` : ''}
 
                                 ${reportsBlockHtml}
@@ -1459,6 +1659,8 @@
 
                 const title = document.getElementById('crmTaskTitle').value.trim();
                 const deadlineVal = document.getElementById('crmTaskDeadline').value;
+                const difficultyEl = document.getElementById('crmTaskDifficulty');
+                const difficultyVal = difficultyEl ? (parseFloat(difficultyEl.value) || 1.0) : 1.0;
                 const description = document.getElementById('crmTaskDescription').value.trim();
                 const assigneeIds = Array.from(document.querySelectorAll('.crm-assignee-cb:checked')).map(cb => Number(cb.value));
 
@@ -1475,7 +1677,8 @@
                     title: title,
                     description: description,
                     assignee_ids: assigneeIds,
-                    deadline: deadlineVal ? deadlineVal : null
+                    deadline: deadlineVal ? deadlineVal : null,
+                    difficulty: difficultyVal
                 };
 
                 try {
@@ -1512,7 +1715,7 @@
             });
         }
 
-        // Открытие модального окна для действий руководителя (approve, reject, extend_deadline)
+        // Открытие модального окна действий руководителя
         function openReviewModalForTask(task, actionType, targetUserId = null) {
             document.getElementById('crmActionTaskId').value = task.id;
             document.getElementById('crmActionType').value = actionType;
@@ -1532,7 +1735,12 @@
             const deadlineLabel = document.getElementById('crmDeadlineLabel');
             const deadlineHint = document.getElementById('crmDeadlineHint');
 
-            commentInput.value = task.reviewer_comment || '';
+            const assignees = Array.isArray(task.assignees) ? task.assignees : [];
+            const targetAssignee = targetUserId
+                ? assignees.find(a => Number(a.user_id) === Number(targetUserId))
+                : (assignees.length === 1 ? assignees[0] : null);
+
+            commentInput.value = (targetAssignee && targetAssignee.reviewer_comment) || task.reviewer_comment || '';
 
             if (actionType === 'approve') {
                 modalTitle.textContent = 'Принять работу и выставить балл';
@@ -1544,6 +1752,16 @@
                 commentHint.textContent = 'Вы можете оставить комментарий к выполненной работе или оставить поле пустым.';
                 commentInput.required = false;
                 deadlineInput.required = false;
+
+                const isBulkGroup = !targetUserId && task.is_group_task === true && assignees.length > 1;
+                currentReviewContext = {
+                    isOverdue: targetAssignee ? Boolean(targetAssignee.is_overdue) : Boolean(task.is_overdue),
+                    isRevision: targetAssignee ? Boolean(targetAssignee.is_revision) : Boolean(task.is_revision),
+                    difficulty: Number(task.difficulty || 1.0),
+                    isBulkGroup: isBulkGroup,
+                    hasOverdueInGroup: isBulkGroup && assignees.some(a => a.status === 'review' && a.is_overdue)
+                };
+                updateScorePenaltyPreview();
             } else if (actionType === 'reject') {
                 modalTitle.textContent = 'Вернуть задачу на доработку';
                 approveBlock.classList.add('d-none');
@@ -1574,7 +1792,7 @@
             reviewModal.show();
         }
 
-        // 4. Обработка кликов по действиям над задачей на доске CRM
+        // 4. Клики по действиям на доске CRM
         crmTasksContainer.addEventListener('click', async (e) => {
             const actionBtn = e.target.closest('.btn-crm-action');
             if (actionBtn) {
@@ -1587,7 +1805,6 @@
                 return;
             }
 
-            // 5. Удаление задачи (POST /api/tasks/<id>/delete)
             const deleteBtn = e.target.closest('.btn-crm-delete');
             if (deleteBtn) {
                 const taskId = Number(deleteBtn.dataset.id);
@@ -1612,7 +1829,7 @@
             }
         });
 
-        // Отправка модальной формы проверки/возврата/дедлайна (POST /api/tasks/<id>/review)
+        // Отправка формы проверки/возврата/дедлайна (POST /api/tasks/<id>/review)
         if (reviewForm) {
             reviewForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
@@ -1681,8 +1898,52 @@
         }
 
         // ==========================================================
-        // ЛОГИКА ТАЙМЛАЙНА (ДИАГРАММА ГАНТА С ДОРОЖКАМИ)
+        // ЛОГИКА ТАЙМЛАЙНА (ДИАГРАММА ГАНТА + ПРОКРУТКА + KPI)
         // ==========================================================
+        function scrollTimelineToToday() {
+            const wrapper = timelineContainer.querySelector('.timeline-scroll-wrapper');
+            if (!wrapper) return;
+            const todayCell = wrapper.querySelector('.timeline-day-cell.is-today');
+            if (todayCell) {
+                const offset = Math.max(0, todayCell.offsetLeft - 320);
+                wrapper.scrollTo({ left: offset, behavior: 'smooth' });
+            }
+        }
+
+        function attachTimelineScrollBehavior() {
+            const wrapper = timelineContainer.querySelector('.timeline-scroll-wrapper');
+            if (!wrapper) return;
+
+            // Shift + колёсико = горизонтальная прокрутка
+            wrapper.addEventListener('wheel', (e) => {
+                if (e.shiftKey && Math.abs(e.deltaY) > 0) {
+                    e.preventDefault();
+                    wrapper.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
+
+            // Перетаскивание пустого поля мышкой
+            let isDown = false, startX = 0, scrollStart = 0;
+            wrapper.addEventListener('mousedown', (e) => {
+                if (e.target.closest('.task-bar, button, a, input, .timeline-emp-cell')) return;
+                isDown = true;
+                wrapper.classList.add('is-dragging');
+                startX = e.pageX - wrapper.offsetLeft;
+                scrollStart = wrapper.scrollLeft;
+            });
+            window.addEventListener('mouseup', () => {
+                if (!isDown) return;
+                isDown = false;
+                wrapper.classList.remove('is-dragging');
+            });
+            wrapper.addEventListener('mousemove', (e) => {
+                if (!isDown) return;
+                e.preventDefault();
+                const x = e.pageX - wrapper.offsetLeft;
+                wrapper.scrollLeft = scrollStart - (x - startX) * 1.3;
+            });
+        }
+
         async function loadTimeline() {
             const monthVal = document.getElementById('timelineMonthInput').value;
             const startVal = document.getElementById('timelineStartInput').value;
@@ -1720,6 +1981,7 @@
             const daysGrid = data.days_grid || [];
             const employees = data.employees || [];
             const totalDays = period.total_days || daysGrid.length || 31;
+            currentTimelinePeriod = period;
 
             const subtitleEl = document.getElementById('timelinePeriodSubtitle');
             if (subtitleEl && period.start_date && period.end_date) {
@@ -1737,9 +1999,9 @@
             }
 
             timelineTasksMap = {};
+            timelineEmployeesMap = {};
             const weekdayShort = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
-            // 1. Шапка дней месяца
             const headerDaysHtml = daysGrid.map(d => {
                 const classes = ['timeline-day-cell'];
                 if (d.is_weekend) classes.push('is-weekend');
@@ -1753,11 +2015,26 @@
                     </div>`;
             }).join('');
 
-            // 2. Строки сотрудников и их дорожки (tracks)
             const employeesHtml = employees.map(emp => {
                 const tracks = Array.isArray(emp.tracks) && emp.tracks.length > 0 ? emp.tracks : [[]];
                 const empName = emp.full_name || emp.username;
                 const initials = emp.initials || empName.slice(0, 2).toUpperCase();
+                const empStats = resolveEmployeeStats(emp);
+                timelineEmployeesMap[emp.user_id] = { ...emp, resolvedStats: empStats };
+
+                // Бейдж среднего балла сотрудника
+                const avg = empStats.avg_score;
+                let kpiBadgeClass = 'bg-secondary bg-opacity-10 text-secondary border-secondary';
+                let kpiLabel = '—';
+                if (avg !== null && avg !== undefined) {
+                    kpiLabel = `★ ${Number(avg).toFixed(1)}`;
+                    if (avg >= 8) kpiBadgeClass = 'bg-success bg-opacity-10 text-success border-success';
+                    else if (avg >= 5) kpiBadgeClass = 'bg-warning bg-opacity-25 text-dark border-warning';
+                    else kpiBadgeClass = 'bg-danger bg-opacity-10 text-danger border-danger';
+                }
+
+                const lateTotal = (empStats.completed_late || 0) + (empStats.overdue_active || 0);
+                const empTooltip = `Вовремя: ${empStats.completed_on_time || 0} | Просрочено: ${lateTotal} | Доработки: ${empStats.revisions_count || 0}`;
 
                 const tracksHtml = tracks.map(track => {
                     const barsHtml = (track || []).map(task => {
@@ -1770,7 +2047,6 @@
                             ? ` (${task.real_start_date || '...'} — ${task.real_end_date || '...'})`
                             : '';
 
-                        // Если задача групповая — добавляем прогресс внутри полоски и список соисполнителей в tooltip
                         const groupBarSuffix = (task.is_group_task && task.progress)
                             ? ` (👥 ${escapeHtml(task.progress.label)})`
                             : '';
@@ -1793,7 +2069,8 @@
                             coAssigneesTooltip = `\nУчастники (${task.progress ? task.progress.label : ''}): ${listStr}`;
                         }
 
-                        const tooltip = `#${task.id} ${task.title}${dateRange}${coAssigneesTooltip}${task.reviewer_comment ? '\nЗамечание: ' + task.reviewer_comment : ''}`;
+                        const diffNote = task.difficulty ? ` [×${Number(task.difficulty).toFixed(1)}]` : '';
+                        const tooltip = `#${task.id} ${task.title}${diffNote}${dateRange}${coAssigneesTooltip}${task.reviewer_comment ? '\nЗамечание: ' + task.reviewer_comment : ''}`;
 
                         return `
                             <div class="task-bar status-${escapeHtml(vStatus)}"
@@ -1810,12 +2087,25 @@
 
                 return `
                     <div class="timeline-emp-row">
-                        <div class="timeline-emp-cell">
+                        <div class="timeline-emp-cell" title="${escapeHtml(empTooltip)}">
                             <div class="timeline-avatar">${escapeHtml(initials)}</div>
-                            <div class="text-truncate">
+                            <div class="text-truncate flex-grow-1">
                                 <div class="fw-bold small text-truncate" title="${escapeHtml(empName)}">${escapeHtml(empName)}</div>
-                                <div class="text-muted" style="font-size: 0.7rem;">@${escapeHtml(emp.username)}</div>
+                                <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
+                                    <span class="badge ${kpiBadgeClass} border border-opacity-25 rounded-pill px-2 py-0" style="font-size: 0.68rem;">
+                                        ${kpiLabel}
+                                    </span>
+                                    <span class="text-muted" style="font-size: 0.68rem;">
+                                        ✓${empStats.completed_on_time || 0}${lateTotal > 0 ? ` <span class="text-danger fw-bold">!${lateTotal}</span>` : ''}
+                                    </span>
+                                </div>
                             </div>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary border-0 p-1 flex-shrink-0 btn-open-work-card"
+                                    data-userid="${emp.user_id}"
+                                    title="Открыть рабочую карту и характеристику">
+                                <i class="bi bi-person-vcard fs-6"></i>
+                            </button>
                         </div>
                         <div class="timeline-tracks-container">
                             ${tracksHtml}
@@ -1827,7 +2117,7 @@
                 <div class="timeline-scroll-wrapper">
                     <div class="timeline-table" style="--total-days: ${totalDays};">
                         <div class="timeline-header-row">
-                            <div class="timeline-emp-cell">Сотрудник</div>
+                            <div class="timeline-emp-cell">Сотрудник / KPI</div>
                             <div class="timeline-days-grid">
                                 ${headerDaysHtml}
                             </div>
@@ -1835,10 +2125,191 @@
                         ${employeesHtml}
                     </div>
                 </div>`;
+
+            attachTimelineScrollBehavior();
+            setTimeout(scrollTimelineToToday, 80);
         }
 
-        // Клик по полоске задачи на Таймлайне: переход к проверке или продлению дедлайна
+        // ==========================================================
+        // МОДАЛКА «РАБОЧАЯ КАРТА И ХАРАКТЕРИСТИКА СОТРУДНИКА»
+        // ==========================================================
+        function renderWorkCardHtml(cardData) {
+            const emp = cardData.employee || {};
+            const st = cardData.stats || {};
+            const tasks = Array.isArray(cardData.tasks) ? cardData.tasks : [];
+            const periodLabel = cardData.period_label || 'Текущий период';
+            const avgDisplay = (st.avg_score !== null && st.avg_score !== undefined) ? Number(st.avg_score).toFixed(1) : '—';
+            const lateTotal = (st.completed_late || 0) + (st.overdue_active || 0);
+            const relDisplay = (st.reliability_pct !== null && st.reliability_pct !== undefined) ? `${st.reliability_pct}%` : '—';
+
+            const rowsHtml = tasks.length > 0
+                ? tasks.map((t, idx) => {
+                    const diff = Number(t.difficulty || 1.0).toFixed(1);
+                    const scoreStr = formatScoreDisplay(t) || '—';
+                    return `
+                        <tr>
+                            <td class="text-muted">${idx + 1}</td>
+                            <td>
+                                <div class="fw-bold">#${t.id} ${escapeHtml(t.title)}</div>
+                                ${t.reviewer_comment ? `<div class="text-muted small">Замечание: ${escapeHtml(t.reviewer_comment)}</div>` : ''}
+                            </td>
+                            <td class="text-center">×${diff}</td>
+                            <td class="small">${escapeHtml(t.deadline || '—')}</td>
+                            <td class="small">${escapeHtml(t.completed_at || t.submitted_at || '—')}</td>
+                            <td>${getStatusBadges(t)}</td>
+                            <td class="fw-bold text-nowrap">${escapeHtml(scoreStr)}</td>
+                        </tr>`;
+                }).join('')
+                : `<tr><td colspan="7" class="text-center text-muted py-4">За выбранный период задач нет.</td></tr>`;
+
+            return `
+                <div class="mb-4 pb-3 border-bottom d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div>
+                        <div class="text-uppercase text-muted fw-bold small">Индивидуальная рабочая карта сотрудника</div>
+                        <h4 class="fw-bold mb-1">${escapeHtml(emp.full_name || emp.username || 'Сотрудник')}</h4>
+                        <div class="text-muted small">@${escapeHtml(emp.username || '')} · Период: <strong>${escapeHtml(periodLabel)}</strong></div>
+                    </div>
+                    <div class="text-end small text-muted">
+                        Дата формирования: <strong>${new Date().toLocaleDateString('ru-RU')}</strong>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4 text-center">
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 border rounded-3 bg-light">
+                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">СРЕДНИЙ БАЛЛ (KPI)</small>
+                            <span class="fs-4 fw-bold" style="color: var(--geo-main);">${avgDisplay}</span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 border rounded-3 bg-light">
+                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">ВОВРЕМЯ / ВСЕГО</small>
+                            <span class="fs-4 fw-bold text-success">${st.completed_on_time || 0}</span>
+                            <span class="text-muted fw-bold"> / ${st.total_tasks || tasks.length}</span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 border rounded-3 bg-light">
+                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">ПРОСРОЧКИ / ДОРАБОТКИ</small>
+                            <span class="fs-4 fw-bold text-danger">${lateTotal}</span>
+                            <span class="text-muted fw-bold"> / ${st.revisions_count || 0}</span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 border rounded-3 bg-light">
+                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">НАДЁЖНОСТЬ СРОКОВ</small>
+                            <span class="fs-4 fw-bold">${relDisplay}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 36px;">№</th>
+                                <th>Задача</th>
+                                <th class="text-center" style="width: 85px;">Сложн.</th>
+                                <th style="width: 130px;">Дедлайн</th>
+                                <th style="width: 130px;">Сдана</th>
+                                <th style="width: 165px;">Статус</th>
+                                <th style="width: 140px;">Итог / Балл</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>`;
+        }
+
+        async function openWorkCardModal(userId) {
+            if (!workCardModal) return;
+            const bodyEl = document.getElementById('workCardModalBody');
+            const subEl = document.getElementById('workCardModalSubtitle');
+            const empCache = timelineEmployeesMap[userId];
+            const periodLabel = (currentTimelinePeriod && currentTimelinePeriod.start_date)
+                ? `${currentTimelinePeriod.start_date} — ${currentTimelinePeriod.end_date}`
+                : 'Текущий период';
+
+            subEl.textContent = `${empCache ? (empCache.full_name || empCache.username) : 'ID ' + userId} · ${periodLabel}`;
+            bodyEl.innerHTML = `<div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Формирование рабочей карты...</div>`;
+            workCardModal.show();
+
+            const monthVal = document.getElementById('timelineMonthInput').value;
+            const qs = monthVal ? `?month=${encodeURIComponent(monthVal)}` : '';
+
+            // Сначала пробуем серверный эндпоинт; если он ещё не готов — строим из загруженных задач
+            try {
+                const res = await fetch(`/api/tasks/work_card/${userId}${qs}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.status === 'success') {
+                        bodyEl.innerHTML = renderWorkCardHtml({
+                            employee: data.employee || empCache || {},
+                            stats: data.stats || (empCache ? empCache.resolvedStats : {}),
+                            tasks: data.tasks || [],
+                            period_label: data.period_label || periodLabel
+                        });
+                        return;
+                    }
+                }
+            } catch (e) {
+                // Идём в локальный fallback ниже
+            }
+
+            // Fallback из allLabTasks + данных таймлайна
+            const userTasks = [];
+            allLabTasks.forEach(t => {
+                if (Array.isArray(t.assignees) && t.assignees.length > 0) {
+                    const match = t.assignees.find(a => Number(a.user_id) === Number(userId));
+                    if (match) {
+                        userTasks.push({
+                            ...t,
+                            status: match.status,
+                            visual_status: match.visual_status,
+                            is_overdue: match.is_overdue,
+                            is_revision: match.is_revision,
+                            score: match.score,
+                            raw_score: match.raw_score,
+                            final_score: match.final_score,
+                            reviewer_comment: match.reviewer_comment,
+                            submitted_at: match.submitted_at,
+                            completed_at: match.completed_at
+                        });
+                    }
+                } else if (Number(t.assignee_id) === Number(userId)) {
+                    userTasks.push(t);
+                }
+            });
+
+            bodyEl.innerHTML = renderWorkCardHtml({
+                employee: empCache || { username: `user_${userId}` },
+                stats: empCache ? empCache.resolvedStats : {},
+                tasks: userTasks,
+                period_label: periodLabel
+            });
+        }
+
+        // Печать / сохранение Рабочей карты в PDF
+        const btnPrintWorkCard = document.getElementById('btnPrintWorkCard');
+        if (btnPrintWorkCard) {
+            btnPrintWorkCard.addEventListener('click', () => {
+                const bodyEl = document.getElementById('workCardModalBody');
+                const printArea = document.getElementById('workCardPrintArea');
+                if (!bodyEl || !printArea) return;
+                printArea.innerHTML = bodyEl.innerHTML;
+                window.print();
+            });
+        }
+
+        // Клик по кнопке Рабочей карты или по полоске задачи на Таймлайне
         timelineContainer.addEventListener('click', (e) => {
+            const cardBtn = e.target.closest('.btn-open-work-card');
+            if (cardBtn) {
+                e.stopPropagation();
+                openWorkCardModal(Number(cardBtn.dataset.userid));
+                return;
+            }
+
             const bar = e.target.closest('.task-bar');
             if (!bar) return;
             const taskId = Number(bar.dataset.taskId);
@@ -1854,6 +2325,27 @@
                 openReviewModalForTask(task, 'extend_deadline', null);
             }
         });
+
+        // Кнопки быстрой горизонтальной прокрутки Ганта
+        const btnScrollLeft = document.getElementById('btnTimelineScrollLeft');
+        const btnScrollRight = document.getElementById('btnTimelineScrollRight');
+        const btnScrollToday = document.getElementById('btnTimelineScrollToday');
+
+        if (btnScrollLeft) {
+            btnScrollLeft.addEventListener('click', () => {
+                const w = timelineContainer.querySelector('.timeline-scroll-wrapper');
+                if (w) w.scrollBy({ left: -320, behavior: 'smooth' });
+            });
+        }
+        if (btnScrollRight) {
+            btnScrollRight.addEventListener('click', () => {
+                const w = timelineContainer.querySelector('.timeline-scroll-wrapper');
+                if (w) w.scrollBy({ left: 320, behavior: 'smooth' });
+            });
+        }
+        if (btnScrollToday) {
+            btnScrollToday.addEventListener('click', scrollTimelineToToday);
+        }
 
         // Обработчики фильтров доски руководителя
         document.getElementById('btnApplyFilters').addEventListener('click', loadAllTasks);
@@ -1875,13 +2367,11 @@
             loadTimeline();
         });
 
-        // При выборе месяца очищаем произвольные даты и наоборот
         document.getElementById('timelineMonthInput').addEventListener('change', () => {
             document.getElementById('timelineStartInput').value = '';
             document.getElementById('timelineEndInput').value = '';
         });
 
-        // Автоматическое открытие вкладки по хэшу (#crm или #timeline)
         if (window.location.hash === '#crm') {
             const crmTabBtn = document.getElementById('crm-tab-btn');
             if (crmTabBtn) new bootstrap.Tab(crmTabBtn).show();
@@ -1890,7 +2380,6 @@
             if (timelineTabBtn) new bootstrap.Tab(timelineTabBtn).show();
         }
 
-        // Первичная инициализация данных CRM и Таймлайна
         loadWorkers();
         loadAllTasks();
         loadTimeline();
