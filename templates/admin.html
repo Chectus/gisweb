@@ -2,8 +2,8 @@
   Файл: admin.html
   Описание: Панель администратора веб-ГИС портала. 
   Обеспечивает функционал управления доступом (RBAC: admin, worker, viewer), настройку прав на слои,
-  аудит системных действий пользователей (просмотр логов), модуль CRM (Управление задачами лаборатории)
-  и интерактивный Таймлайн задач (Диаграмма Ганта с дорожками).
+  аудит системных действий пользователей (просмотр логов), модуль CRM (Управление задачами лаборатории),
+  многомесячный Таймлайн задач (Диаграмма Ганта с дорожками), Аналитику/Рейтинг сотрудников и выгрузку Рабочих карт (Excel/ZIP).
 -->
 <!DOCTYPE html>
 <html lang="ru">
@@ -64,7 +64,7 @@
     <div class="container admin-container">
 
         <!-- Навигационные вкладки админ-панели -->
-        <ul class="nav nav-pills mb-4 gap-2" id="adminMainTabs" role="tablist">
+        <ul class="nav nav-pills mb-4 gap-2 flex-wrap" id="adminMainTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active fw-medium px-4 py-2 rounded-pill d-flex align-items-center" 
                         id="users-tab-btn" 
@@ -96,7 +96,26 @@
                     <i class="bi bi-calendar3-range-fill me-2"></i>Таймлайн (Гант)
                 </button>
             </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fw-medium px-4 py-2 rounded-pill d-flex align-items-center" 
+                        id="analytics-tab-btn" 
+                        data-bs-toggle="pill" 
+                        data-bs-target="#pane-analytics" 
+                        type="button" 
+                        role="tab">
+                    <i class="bi bi-trophy-fill me-2"></i>Аналитика и рейтинг
+                </button>
+            </li>
         </ul>
+
+        <!-- Общий datalist направлений для задач -->
+        <datalist id="crmCategoriesList">
+            <option value="Веб-ГИС">
+            <option value="Геология">
+            <option value="ML / Нейросети">
+            <option value="Аналитика">
+            <option value="Документация">
+        </datalist>
 
         <div class="tab-content" id="adminMainTabsContent">
             
@@ -119,7 +138,7 @@
                         <form id="apiCreateUserForm" class="row g-3 align-items-end">
                             
                             <div class="col-md-3">
-                                <label class="form-label small fw-bold" style="color: var(--geo-main);">Логин</label>
+                                <label class="form-label small fw-bold" style="color: var(--geo-main);">Логин <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="newUsername" required placeholder="ivanov_geo">
                             </div>
 
@@ -129,7 +148,7 @@
                             </div>
                             
                             <div class="col-md-3">
-                                <label class="form-label small fw-bold" style="color: var(--geo-main);">Пароль</label>
+                                <label class="form-label small fw-bold" style="color: var(--geo-main);">Пароль <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <input type="password" class="form-control border-end-0" id="newPassword" required placeholder="••••••••">
                                     <button class="btn btn-eye-admin border-start-0 bg-white" type="button" id="toggleNewPassword">
@@ -155,6 +174,27 @@
                             <div class="col-md-7">
                                 <label class="form-label small fw-bold" style="color: var(--geo-main);">Email (2FA)</label>
                                 <input type="email" class="form-control" id="newEmail" placeholder="Опционально (например, ivanov@mail.ru)">
+                            </div>
+
+                            <!-- Новые поля сотрудника для аналитики и Excel-карт -->
+                            <div class="col-md-5">
+                                <label class="form-label small fw-bold" style="color: var(--geo-main);">Должность (для Excel-карты)</label>
+                                <input type="text" class="form-control" id="newPosition" placeholder="Лаборант-исследователь лаборатории ЦМПиМПИ">
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold" style="color: var(--geo-main);">Отдел / направление</label>
+                                <input type="text" class="form-control" id="newDepartment" list="crmCategoriesList" placeholder="Лаборатория ЦМПиМПИ">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold" style="color: var(--geo-main);">Базовая надбавка (руб.)</label>
+                                <input type="number" class="form-control" id="newBaseAllowance" value="10400" min="0" step="any" placeholder="10400">
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label small fw-bold" style="color: var(--geo-main);">Индивидуальная цель подразделения (опционально для Excel)</label>
+                                <input type="text" class="form-control" id="newWorkGoal" placeholder="Оставьте пустым для общей цели «Приоритет-2030»">
                             </div>
                             
                             <!-- Контейнер динамического дерева слоев для настройки прав доступа -->
@@ -198,9 +238,9 @@
                             <table class="table table-hover table-geo align-middle mb-0">
                                 <thead>
                                     <tr>
-                                        <th class="ps-4 w-25">Пользователь / ФИО</th>
-                                        <th class="w-25">Почта (2FA)</th> 
-                                        <th class="w-25">Статус / Годен до</th>
+                                        <th class="ps-4">Пользователь / Должность</th>
+                                        <th>Почта (2FA)</th> 
+                                        <th>Статус / Годен до</th>
                                         <th class="text-end pe-4">Действие</th>
                                     </tr>
                                 </thead>
@@ -217,12 +257,27 @@
                                                             ({{ u.full_name if u.full_name else '—' }})
                                                         </span>
                                                     </div>
-                                                    {% if u.role_name == 'admin' %}
-                                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill" style="font-size: 0.65rem;">Админ</span>
-                                                    {% elif u.role_name == 'worker' %}
-                                                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill" style="font-size: 0.65rem;">Работник</span>
-                                                    {% else %}
-                                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill" style="font-size: 0.65rem;">Инвестор</span>
+                                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                                        {% if u.role_name == 'admin' %}
+                                                            <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill" style="font-size: 0.65rem;">Админ</span>
+                                                        {% elif u.role_name == 'worker' %}
+                                                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill" style="font-size: 0.65rem;">Работник</span>
+                                                        {% else %}
+                                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill" style="font-size: 0.65rem;">Инвестор</span>
+                                                        {% endif %}
+
+                                                        {% if u.department %}
+                                                            <span class="badge bg-light text-secondary border rounded-pill" style="font-size: 0.65rem;">{{ u.department }}</span>
+                                                        {% endif %}
+
+                                                        {% if u.avg_score is defined and u.avg_score %}
+                                                            <span class="badge bg-warning bg-opacity-25 text-dark border border-warning border-opacity-50 rounded-pill" style="font-size: 0.65rem;" title="Средний взвешенный балл (KPI)">
+                                                                <i class="bi bi-star-fill text-warning me-1"></i>{{ "%.2f"|format(u.avg_score) }}
+                                                            </span>
+                                                        {% endif %}
+                                                    </div>
+                                                    {% if u.position %}
+                                                        <div class="text-muted" style="font-size: 0.72rem;">{{ u.position }}</div>
                                                     {% endif %}
                                                 </div>
                                             </div>
@@ -258,6 +313,10 @@
                                                         data-fullname="{{ u.full_name or '' }}"
                                                         data-email="{{ u.email or '' }}"
                                                         data-role="{{ u.role_name or ('admin' if u.is_admin else 'viewer') }}"
+                                                        data-position="{{ u.position or '' }}"
+                                                        data-department="{{ u.department or '' }}"
+                                                        data-base-allowance="{{ u.base_allowance if u.base_allowance is not none else 10400 }}"
+                                                        data-work-goal="{{ u.work_goal or '' }}"
                                                         data-layers='{{ u.allowed_layers | default([]) | tojson }}'>
                                                     <i class="bi bi-pencil-square"></i>
                                                 </button>
@@ -313,7 +372,7 @@
                         <form id="crmCreateTaskForm" class="row g-3">
                             <div class="col-md-5">
                                 <label class="form-label small fw-bold" style="color: var(--geo-main);">Название задачи <span class="text-danger">*</span></label>
-                                <input type="text" class="form-control" id="crmTaskTitle" required placeholder="Например: Сводный отчет по Забайкалью">
+                                <input type="text" class="form-control" id="crmTaskTitle" required placeholder="Например: Подготовка слоёв для публикации в Веб-ГИС">
                                 
                                 <div class="row g-2 mt-2">
                                     <div class="col-sm-7">
@@ -322,10 +381,11 @@
                                     </div>
                                     <div class="col-sm-5">
                                         <label class="form-label small fw-bold mb-1" style="color: var(--geo-main);">Сложность</label>
-                                        <select class="form-select" id="crmTaskDifficulty">
-                                            <option value="1.0" selected>×1.0 Обычная</option>
-                                            <option value="1.5">×1.5 Повышенная</option>
-                                            <option value="2.0">×2.0 Высокая</option>
+                                        <select class="form-select" id="crmTaskComplexity">
+                                            <option value="0.5">Лёгкая (×0.5)</option>
+                                            <option value="1.0" selected>Стандартная (×1.0)</option>
+                                            <option value="1.5">Сложная (×1.5)</option>
+                                            <option value="2.0">Критическая (×2.0)</option>
                                         </select>
                                     </div>
                                 </div>
@@ -344,6 +404,38 @@
                             <div class="col-12">
                                 <label class="form-label small fw-bold" style="color: var(--geo-main);">Подробное описание / ТЗ</label>
                                 <textarea class="form-control" id="crmTaskDescription" rows="3" placeholder="Опишите требования к задаче, исходные материалы и ожидаемый результат..."></textarea>
+                            </div>
+
+                            <!-- Сворачиваемый блок параметров для Рабочей карты (Excel) -->
+                            <div class="col-12">
+                                <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="collapse" data-bs-target="#crmExcelParamsCollapse" aria-expanded="false">
+                                    <i class="bi bi-file-earmark-excel me-1 text-success"></i>Параметры для Рабочей карты (Excel) — опционально
+                                    <i class="bi bi-chevron-down ms-1 small"></i>
+                                </button>
+                                <div class="collapse mt-2" id="crmExcelParamsCollapse">
+                                    <div class="row g-3 p-3 rounded-3 border bg-white">
+                                        <div class="col-md-4">
+                                            <label class="form-label small fw-bold text-secondary mb-1">Направление (category)</label>
+                                            <input type="text" class="form-control form-control-sm" id="crmTaskCategory" list="crmCategoriesList" placeholder="Веб-ГИС, Геология, ML...">
+                                        </div>
+                                        <div class="col-md-2">
+                                            <label class="form-label small fw-bold text-secondary mb-1">Ед. изм. (unit)</label>
+                                            <select class="form-select form-select-sm" id="crmTaskUnit">
+                                                <option value="%" selected>%</option>
+                                                <option value="шт">шт</option>
+                                                <option value="балл">балл</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label small fw-bold text-secondary mb-1">План (plan_value)</label>
+                                            <input type="number" class="form-control form-control-sm" id="crmTaskPlanValue" step="any" min="0" placeholder="Авто: 100 (%) / 10 (шт)">
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label small fw-bold text-secondary mb-1">Вес в карте, % (weight)</label>
+                                            <input type="number" class="form-control form-control-sm" id="crmTaskWeight" step="any" min="0" max="100" placeholder="Авто по сложности">
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="col-12 text-end">
@@ -368,25 +460,29 @@
 
                     <div class="card-body p-4">
                         <!-- Панель фильтров (GET /api/tasks/all) -->
-                        <div class="row g-3 align-items-end mb-4 p-3 rounded-3 border bg-light bg-opacity-50">
-                            <div class="col-md-4">
-                                <label class="form-label small fw-bold text-secondary mb-1">Фильтр по сотруднику</label>
+                        <div class="row g-2 align-items-end mb-4 p-3 rounded-3 border bg-light bg-opacity-50">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-secondary mb-1">Сотрудник</label>
                                 <select class="form-select form-select-sm" id="filterAssignee">
                                     <option value="">Все сотрудники</option>
                                 </select>
                             </div>
-                            <div class="col-md-3">
-                                <label class="form-label small fw-bold text-secondary mb-1">Статус задачи</label>
+                            <div class="col-md-2">
+                                <label class="form-label small fw-bold text-secondary mb-1">Статус</label>
                                 <select class="form-select form-select-sm" id="filterStatus">
                                     <option value="">Все статусы</option>
-                                    <option value="pending">Не принята (Новая)</option>
+                                    <option value="pending">Не принята</option>
                                     <option value="in_progress">Выполняется</option>
                                     <option value="review">На проверке</option>
                                     <option value="completed">Выполнена</option>
                                 </select>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-bold text-secondary mb-1">Месяц (YYYY-MM)</label>
+                                <label class="form-label small fw-bold text-secondary mb-1">Направление (category)</label>
+                                <input type="text" class="form-control form-control-sm" id="filterCategory" list="crmCategoriesList" placeholder="Все направления">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small fw-bold text-secondary mb-1">Месяц</label>
                                 <input type="month" class="form-control form-control-sm" id="filterMonth">
                             </div>
                             <div class="col-md-2 d-flex gap-2">
@@ -438,7 +534,7 @@
             </div>
 
             <!-- ========================================================= -->
-            <!-- ВКЛАДКА 3: ТАЙМЛАЙН ЗАДАЧ (ДИАГРАММА ГАНТА С ДОРОЖКАМИ)   -->
+            <!-- ВКЛАДКА 3: ТАЙМЛАЙН ЗАДАЧ (МНОГОМЕСЯЧНЫЙ ГАНТ)            -->
             <!-- ========================================================= -->
             <div class="tab-pane fade" id="pane-timeline" role="tabpanel">
                 <div class="admin-card mb-5">
@@ -447,37 +543,91 @@
                             <h5 class="mb-0 fw-bold" style="color: var(--geo-dark);">
                                 <i class="bi bi-calendar3-range-fill me-2" style="color: var(--geo-main);"></i>Таймлайн задач лаборатории
                             </h5>
-                            <small class="text-muted" id="timelinePeriodSubtitle">Диаграмма загрузки сотрудников по дням месяца</small>
+                            <small class="text-muted" id="timelinePeriodSubtitle">Многомесячная диаграмма загрузки сотрудников</small>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="timelineRefreshBtn">
-                            <i class="bi bi-arrow-clockwise me-1"></i>Обновить
-                        </button>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnTimelineGoRating">
+                                <i class="bi bi-trophy-fill me-1"></i>Рейтинг лаборатории
+                            </button>
+                            <button type="button" class="btn btn-sm btn-success rounded-pill px-3" id="btnTimelineExportAllZip">
+                                <i class="bi bi-file-earmark-zip-fill me-1"></i>Выгрузить все карты (ZIP)
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="timelineRefreshBtn">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Обновить
+                            </button>
+                        </div>
                     </div>
 
                     <div class="card-body p-4">
-                        <!-- Панель управления периодом Таймлайна (GET /api/tasks/timeline) -->
-                        <div class="row g-3 align-items-end mb-4 p-3 rounded-3 border bg-light bg-opacity-50">
-                            <div class="col-md-3">
-                                <label class="form-label small fw-bold text-secondary mb-1">Выбор месяца</label>
-                                <input type="month" class="form-control form-control-sm" id="timelineMonthInput">
+                        <!-- Сводная плашка KPI лаборатории (из lab_stats) -->
+                        <div id="timelineLabStatsBar" class="lab-stats-bar p-3 mb-4 d-none">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 small">
+                                <div class="d-flex flex-wrap align-items-center gap-4">
+                                    <div>
+                                        <span class="text-muted">Средний балл лаборатории:</span>
+                                        <strong class="fs-6 ms-1" style="color: var(--geo-main);" id="tlLabAvgScore">—</strong>
+                                        <span class="text-muted">/ 10</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-muted">За период:</span>
+                                        <strong class="fs-6 ms-1" id="tlLabPeriodAvg">—</strong>
+                                    </div>
+                                    <div>
+                                        <span class="text-muted">Активных просрочек:</span>
+                                        <strong class="fs-6 ms-1 text-danger" id="tlLabOverdue">0</strong>
+                                    </div>
+                                    <div>
+                                        <span class="text-muted">Завершено в периоде:</span>
+                                        <strong class="ms-1 text-success" id="tlLabCompleted">0 / 0</strong>
+                                    </div>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.75rem;">
+                                    <i class="bi bi-info-circle me-1"></i>Клик по сотруднику — характеристика · Иконка Excel — выгрузка карты
+                                </div>
                             </div>
-                            <div class="col-md-3">
-                                <label class="form-label small fw-bold text-secondary mb-1">Или начало периода</label>
-                                <input type="date" class="form-control form-control-sm" id="timelineStartInput">
+                        </div>
+
+                        <!-- Панель управления периодом и масштабом Ганта -->
+                        <div class="row g-2 align-items-end mb-3 p-3 rounded-3 border bg-light bg-opacity-50">
+                            <div class="col-lg-4 col-md-6">
+                                <label class="form-label small fw-bold text-secondary mb-1">Базовый месяц и сдвиг</label>
+                                <div class="input-group input-group-sm">
+                                    <button type="button" class="btn btn-outline-secondary" id="btnTimelinePrevMonth" title="Предыдущий месяц">
+                                        <i class="bi bi-chevron-left"></i>
+                                    </button>
+                                    <input type="month" class="form-control" id="timelineMonthInput">
+                                    <button type="button" class="btn btn-outline-secondary" id="btnTimelineNextMonth" title="Следующий месяц">
+                                        <i class="bi bi-chevron-right"></i>
+                                    </button>
+                                </div>
                             </div>
-                            <div class="col-md-3">
-                                <label class="form-label small fw-bold text-secondary mb-1">Конец периода</label>
-                                <input type="date" class="form-control form-control-sm" id="timelineEndInput">
+
+                            <div class="col-lg-3 col-md-6">
+                                <label class="form-label small fw-bold text-secondary mb-1">Масштаб обзора</label>
+                                <div class="btn-group btn-group-sm w-100" role="group" id="timelineScaleGroup">
+                                    <button type="button" class="btn btn-outline-primary" data-before="0" data-after="0">1 мес</button>
+                                    <button type="button" class="btn btn-primary active" data-before="1" data-after="1">3 мес</button>
+                                    <button type="button" class="btn btn-outline-primary" data-before="2" data-after="3">Полгода</button>
+                                </div>
                             </div>
-                            <div class="col-md-3 d-flex gap-2">
+
+                            <div class="col-lg-3 col-md-8">
+                                <label class="form-label small fw-bold text-secondary mb-1">Произвольный диапазон</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="date" class="form-control" id="timelineStartInput" title="Начало периода">
+                                    <input type="date" class="form-control" id="timelineEndInput" title="Конец периода">
+                                </div>
+                            </div>
+
+                            <div class="col-lg-2 col-md-4 d-flex gap-2">
                                 <button type="button" class="btn btn-sm btn-geo w-100" id="btnApplyTimeline">Показать</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetTimeline" title="Текущий месяц">
-                                    Сегодня
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetTimeline" title="Сбросить на текущий месяц (3 мес)">
+                                    Сброс
                                 </button>
                             </div>
                         </div>
 
-                        <!-- Легенда цветовых статусов + кнопки быстрой прокрутки -->
+                        <!-- Легенда цветовых статусов + быстрая прокрутка области просмотра -->
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <div class="d-flex flex-wrap align-items-center gap-3 small text-muted">
                                 <span class="fw-bold text-secondary">Статусы:</span>
@@ -485,19 +635,19 @@
                                 <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-in_progress"></i> В работе</span>
                                 <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-revision"></i> На доработке</span>
                                 <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-review"></i> На проверке</span>
-                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_on_time"></i> Выполнена вовремя</span>
-                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_late"></i> Сдана с просрочкой</span>
-                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-overdue"></i> Просрочена (не сдана)</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_on_time"></i> Вовремя</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_late"></i> С просрочкой</span>
+                                <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-overdue"></i> Просрочена</span>
                             </div>
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Прокрутка таймлайна">
-                                <button type="button" class="btn btn-outline-secondary" id="btnTimelineScrollLeft" title="Прокрутить влево">
-                                    <i class="bi bi-chevron-left"></i>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Прокрутка области Ганта">
+                                <button type="button" class="btn btn-outline-secondary" id="btnTimelineScrollLeft" title="Прокрутить ленту влево">
+                                    <i class="bi bi-arrow-left"></i>
                                 </button>
-                                <button type="button" class="btn btn-outline-primary" id="btnTimelineScrollToday" title="Прокрутить к текущему дню">
+                                <button type="button" class="btn btn-outline-primary" id="btnTimelineScrollToday" title="Перейти к сегодняшнему дню">
                                     К сегодня
                                 </button>
-                                <button type="button" class="btn btn-outline-secondary" id="btnTimelineScrollRight" title="Прокрутить вправо">
-                                    <i class="bi bi-chevron-right"></i>
+                                <button type="button" class="btn btn-outline-secondary" id="btnTimelineScrollRight" title="Прокрутить ленту вправо">
+                                    <i class="bi bi-arrow-right"></i>
                                 </button>
                             </div>
                         </div>
@@ -513,8 +663,114 @@
                 </div>
             </div>
 
+            <!-- ========================================================= -->
+            <!-- ВКЛАДКА 4: АНАЛИТИКА И РЕЙТИНГ ЛАБОРАТОРИИ                -->
+            <!-- ========================================================= -->
+            <div class="tab-pane fade" id="pane-analytics" role="tabpanel">
+                <div class="admin-card mb-5">
+                    <div class="admin-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h5 class="mb-0 fw-bold" style="color: var(--geo-dark);">
+                                <i class="bi bi-trophy-fill me-2" style="color: var(--geo-accent);"></i>Аналитика и рейтинг сотрудников
+                            </h5>
+                            <small class="text-muted" id="analyticsPeriodSubtitle">Сводные показатели эффективности и дисциплина сроков</small>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-success rounded-pill px-3" id="btnAnalyticsExportAllZip">
+                                <i class="bi bi-file-earmark-zip-fill me-1"></i>Выгрузить все рабочие карты (ZIP)
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnAnalyticsRefresh">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Обновить
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card-body p-4">
+                        <!-- Фильтр периода рейтинга -->
+                        <div class="row g-2 align-items-end mb-4 p-3 rounded-3 border bg-light bg-opacity-50">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-secondary mb-1">Отчётный месяц (пусто — за всё время)</label>
+                                <input type="month" class="form-control form-control-sm" id="analyticsMonthInput">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small fw-bold text-secondary mb-1">Или произвольный период</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="date" class="form-control" id="analyticsStartInput">
+                                    <input type="date" class="form-control" id="analyticsEndInput">
+                                </div>
+                            </div>
+                            <div class="col-md-3 d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-geo w-100" id="btnApplyAnalytics">Показать</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetAnalytics" title="За всё время">Всё время</button>
+                            </div>
+                        </div>
+
+                        <!-- Карточки сводки по всей лаборатории -->
+                        <div class="row g-3 mb-4 text-center" id="labAnalyticsSummary">
+                            <div class="col-6 col-md-4 col-lg">
+                                <div class="p-3 border rounded-3 bg-white h-100">
+                                    <small class="text-muted d-block fw-bold" style="font-size: 0.7rem;">СРЕДНИЙ БАЛЛ ЛАБ.</small>
+                                    <span class="fs-4 fw-bold" style="color: var(--geo-main);" id="labSumAvg">—</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-lg">
+                                <div class="p-3 border rounded-3 bg-white h-100">
+                                    <small class="text-muted d-block fw-bold" style="font-size: 0.7rem;">ВСЕГО НАЗНАЧЕНИЙ</small>
+                                    <span class="fs-4 fw-bold" id="labSumTotal">0</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-lg">
+                                <div class="p-3 border rounded-3 bg-white h-100">
+                                    <small class="text-muted d-block fw-bold" style="font-size: 0.7rem;">ЗАВЕРШЕНО</small>
+                                    <span class="fs-4 fw-bold text-success" id="labSumCompleted">0</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-6 col-lg">
+                                <div class="p-3 border rounded-3 bg-white h-100">
+                                    <small class="text-muted d-block fw-bold" style="font-size: 0.7rem;">ПРОСРОЧЕНО</small>
+                                    <span class="fs-4 fw-bold text-danger" id="labSumOverdue">0</span>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-6 col-lg">
+                                <div class="p-3 border rounded-3 bg-white h-100">
+                                    <small class="text-muted d-block fw-bold" style="font-size: 0.7rem;">НЕУДОВЛЕТВОРИТ.</small>
+                                    <span class="fs-4 fw-bold text-warning" id="labSumUnsat">0</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Таблица рейтинга сотрудников -->
+                        <div class="table-responsive">
+                            <table class="table table-hover table-geo align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 48px;">#</th>
+                                        <th>Сотрудник / Отдел</th>
+                                        <th class="text-center">Грейд</th>
+                                        <th class="text-center">Ср. балл (KPI)</th>
+                                        <th class="text-center">В срок</th>
+                                        <th class="text-center">Задачи / Срывы</th>
+                                        <th class="text-end">Действия</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="labRatingTableBody">
+                                    <tr>
+                                        <td colspan="7" class="text-center py-5 text-muted">
+                                            <div class="spinner-border spinner-border-sm me-2"></div>Загрузка рейтинга...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </div>
+
+    <!-- Контейнер всплывающих уведомлений (тостов) -->
+    <div id="crmToastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1090;"></div>
 
     <!-- Модальное окно: Аудит системных логов пользователя -->
     <div class="modal fade" id="logsModal" tabindex="-1" aria-labelledby="logsModalLabel" aria-hidden="true">
@@ -582,6 +838,27 @@
                             </div>
                         </div>
 
+                        <!-- Поля сотрудника для аналитики и Excel-карт -->
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-5">
+                                <label class="form-label small fw-bold text-secondary">Должность</label>
+                                <input type="text" class="form-control" id="editUserPosition" placeholder="Лаборант-исследователь лаборатории ЦМПиМПИ">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-secondary">Отдел / направление</label>
+                                <input type="text" class="form-control" id="editUserDepartment" list="crmCategoriesList" placeholder="Лаборатория ЦМПиМПИ">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-secondary">Базовая надбавка</label>
+                                <input type="number" class="form-control" id="editUserBaseAllowance" min="0" step="any" placeholder="10400">
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-secondary">Индивидуальная цель подразделения (Excel)</label>
+                            <input type="text" class="form-control" id="editUserWorkGoal" placeholder="Оставьте пустым для общей цели «Приоритет-2030»">
+                        </div>
+
                         <div class="row g-3 mb-4">
                             <div class="col-md-6">
                                 <label class="form-label small fw-bold text-secondary">Новый пароль</label>
@@ -642,6 +919,7 @@
                         <input type="hidden" id="crmActionTaskId">
                         <input type="hidden" id="crmActionType">
                         <input type="hidden" id="crmActionUserId">
+
                         <!-- Блок выставления оценки (1-10) для action="approve" -->
                         <div id="crmApproveBlock" class="mb-3 d-none">
                             <label class="form-label small fw-bold text-secondary">Оценка качества выполнения (от 1 до 10) <span class="text-danger">*</span></label>
@@ -657,8 +935,41 @@
                                 <option value="2">2 — Плохо</option>
                                 <option value="1">1 — Минимальный балл</option>
                             </select>
-                            <div class="form-text small mt-1">Задача перейдет в статус «Выполнена», а баллы пойдут в KPI сотрудника.</div>
-                            <div id="crmScorePenaltyPreview" class="alert small py-2 px-3 mt-2 mb-0 d-none"></div>
+
+                            <!-- Опциональная корректировка сложности и ручной факт для Excel -->
+                            <div class="row g-2 mt-2">
+                                <div class="col-6">
+                                    <label class="form-label small fw-bold text-secondary mb-1">Сложность (корректировка)</label>
+                                    <select class="form-select form-select-sm" id="crmApproveComplexity">
+                                        <option value="0.5">Лёгкая (×0.5)</option>
+                                        <option value="1.0">Стандартная (×1.0)</option>
+                                        <option value="1.5">Сложная (×1.5)</option>
+                                        <option value="2.0">Критическая (×2.0)</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small fw-bold text-secondary mb-1">Факт для Excel (опц.)</label>
+                                    <input type="number" class="form-control form-control-sm" id="crmApproveFactValue" step="any" min="0" placeholder="Авто: план × (балл/10)">
+                                </div>
+                            </div>
+
+                            <!-- Справка по коэффициентам сроков и доработок -->
+                            <div class="mt-2">
+                                <a class="small text-decoration-none" data-bs-toggle="collapse" href="#coefHelpTable" role="button" aria-expanded="false">
+                                    <i class="bi bi-info-circle me-1"></i>Как рассчитывается коэффициент сроков и доработок?
+                                </a>
+                                <div class="collapse mt-2" id="coefHelpTable">
+                                    <div class="p-2 rounded border bg-light" style="font-size: 0.74rem;">
+                                        <div class="d-flex justify-content-between"><span>Досрочно (≥ 24 ч) и 0 доработок</span><strong class="text-success">×1.05 (+5%)</strong></div>
+                                        <div class="d-flex justify-content-between"><span>Сдано в срок / без дедлайна</span><strong>×1.00</strong></div>
+                                        <div class="d-flex justify-content-between"><span>Опоздание до 24 часов</span><strong class="text-warning">×0.90 (−10%)</strong></div>
+                                        <div class="d-flex justify-content-between"><span>Опоздание 1–3 дня</span><strong class="text-warning">×0.80 (−20%)</strong></div>
+                                        <div class="d-flex justify-content-between"><span>Опоздание 3–7 дней</span><strong class="text-danger">×0.65 (−35%)</strong></div>
+                                        <div class="d-flex justify-content-between"><span>Опоздание более 7 дней</span><strong class="text-danger">×0.50 (−50%)</strong></div>
+                                        <div class="d-flex justify-content-between border-top pt-1 mt-1"><span>Каждый возврат на доработку</span><strong class="text-danger">−0.05 (мин. 0.40)</strong></div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Блок комментария руководителя (обязателен при reject, опционален при approve) -->
@@ -690,40 +1001,101 @@
             </div>
         </div>
     </div>
-    
+
     <!-- ================================================================= -->
-    <!-- МОДАЛЬНОЕ ОКНО: РАБОЧАЯ КАРТА И ХАРАКТЕРИСТИКА СОТРУДНИКА         -->
+    <!-- МОДАЛЬНОЕ ОКНО: ХАРАКТЕРИСТИКА И АНАЛИТИКА СОТРУДНИКА             -->
     <!-- ================================================================= -->
-    <div class="modal fade" id="workCardModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="employeeAnalyticsModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content border-0 shadow-lg rounded-4">
-                <div class="modal-header border-bottom border-opacity-25">
+                <div class="modal-header border-bottom border-opacity-25 flex-wrap gap-2">
                     <div>
                         <h5 class="modal-title fw-bold mb-0" style="color: var(--geo-dark);">
-                            <i class="bi bi-person-vcard-fill me-2" style="color: var(--geo-main);"></i>Рабочая карта сотрудника
+                            <i class="bi bi-person-vcard-fill me-2" style="color: var(--geo-main);"></i>Характеристика сотрудника
                         </h5>
-                        <small class="text-muted" id="workCardModalSubtitle"></small>
+                        <small class="text-muted" id="empAnalyticsSubtitle"></small>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 ms-auto me-2 flex-wrap">
+                        <input type="month" class="form-control form-control-sm" id="empAnalyticsMonthInput" style="width: 155px;" title="Выбрать месяц">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnEmpAnalyticsAllTime">Всё время</button>
+                        <button type="button" class="btn btn-sm btn-success rounded-pill px-3" id="btnEmpAnalyticsExportExcel">
+                            <i class="bi bi-file-earmark-excel-fill me-1"></i>Рабочая карта (.xlsx)
+                        </button>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
                 </div>
-                <div class="modal-body p-4" id="workCardModalBody">
+                <div class="modal-body p-4" id="empAnalyticsBody">
                     <div class="text-center py-5 text-muted">
                         <div class="spinner-border spinner-border-sm me-2" role="status"></div>
-                        Формирование рабочей карты...
+                        Загрузка аналитики сотрудника...
                     </div>
-                </div>
-                <div class="modal-footer border-top border-opacity-25">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Закрыть</button>
-                    <button type="button" class="btn btn-geo rounded-pill px-4" id="btnPrintWorkCard">
-                        <i class="bi bi-printer-fill me-2"></i>Печать / Сохранить PDF
-                    </button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Скрытый контейнер для чистой печати Рабочей карты -->
-    <div id="workCardPrintArea"></div>
+    <!-- ================================================================= -->
+    <!-- МОДАЛЬНОЕ ОКНО: ПАРАМЕТРЫ ВЫГРУЗКИ РАБОЧЕЙ КАРТЫ (EXCEL / ZIP)    -->
+    <!-- ================================================================= -->
+    <div class="modal fade" id="workCardExportModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow rounded-4">
+                <div class="modal-header border-bottom border-opacity-25">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="exportModalTitle" style="color: var(--geo-dark);">
+                            <i class="bi bi-file-earmark-excel-fill me-2 text-success"></i>Выгрузка Рабочей карты
+                        </h5>
+                        <small class="text-muted" id="exportModalSubtitle"></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                </div>
+                <form id="workCardExportForm">
+                    <div class="modal-body p-4">
+                        <input type="hidden" id="exportMode" value="single">
+                        <input type="hidden" id="exportUserId" value="">
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-secondary">Отчётный месяц</label>
+                                <input type="month" class="form-control" id="exportMonthInput">
+                                <div class="form-text small">Пусто — текущий месяц.</div>
+                            </div>
+                            <div class="col-md-6" id="exportAllowanceWrap">
+                                <label class="form-label small fw-bold text-secondary">Базовая надбавка (руб.)</label>
+                                <input type="number" class="form-control" id="exportBaseAllowanceInput" min="0" step="any" placeholder="Из профиля">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-secondary">ФИО работодателя</label>
+                                <input type="text" class="form-control" id="exportEmployerNameInput" placeholder="Устинов Степан Андреевич">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-secondary">Должность работодателя</label>
+                                <input type="text" class="form-control" id="exportEmployerPositionInput" placeholder="Руководитель проекта">
+                            </div>
+                            <div class="col-12" id="exportGoalWrap">
+                                <label class="form-label small fw-bold text-secondary">Цель подразделения (разово, опц.)</label>
+                                <input type="text" class="form-control" id="exportGoalInput" placeholder="По умолчанию из профиля / «Приоритет-2030»">
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="exportOnlyCompletedChk">
+                                    <label class="form-check-label small" for="exportOnlyCompletedChk">
+                                        Включать только завершённые задачи (иначе у незавершённых факт = 0)
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top border-opacity-25">
+                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Отмена</button>
+                        <button type="submit" class="btn btn-success rounded-pill px-4 fw-medium" id="exportSubmitBtn">
+                            <i class="bi bi-download me-2"></i>Скачать Excel (.xlsx)
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
@@ -855,7 +1227,7 @@
             });
         }
 
-        // === БЛОК ГЕНЕРАЦИИ ДЕРЕВА ===
+        // === БЛОК ГЕНЕРАЦИИ ДЕРЕВА СЛОЕВ ===
         try {
             const response = await fetch('/api/layers_config');
             const config = await response.json();
@@ -962,7 +1334,7 @@
             document.getElementById('editAdminLayersTree').innerHTML = '<div class="text-danger">Ошибка загрузки конфигурации слоев</div>';
         }
 
-        // Создание пользователя
+        // Создание пользователя (POST /admin/api/create_user)
         const apiCreateUserForm = document.getElementById('apiCreateUserForm');
         if (apiCreateUserForm) {
             apiCreateUserForm.addEventListener('submit', async (e) => {
@@ -988,6 +1360,11 @@
                     });
                 }
 
+                const posVal = document.getElementById('newPosition').value.trim();
+                const deptVal = document.getElementById('newDepartment').value.trim();
+                const allowanceRaw = document.getElementById('newBaseAllowance').value.trim();
+                const workGoalVal = document.getElementById('newWorkGoal').value.trim();
+
                 const payload = {
                     username: document.getElementById('newUsername').value.trim(),
                     full_name: document.getElementById('newFullName').value.trim(),
@@ -995,8 +1372,12 @@
                     password: document.getElementById('newPassword').value,
                     role: selectedRole,
                     expire_days: document.getElementById('newExpire').value,
+                    work_goal: workGoalVal,
                     allowed_layers: allowed_layers
                 };
+                if (posVal) payload.position = posVal;
+                if (deptVal) payload.department = deptVal;
+                if (allowanceRaw !== '') payload.base_allowance = Number(allowanceRaw);
 
                 try {
                     const response = await fetch('/admin/api/create_user', {
@@ -1031,7 +1412,7 @@
             });
         }
 
-        // Редактирование пользователя
+        // Редактирование пользователя (POST /admin/api/edit_user/<id>)
         const editAlertBox = document.getElementById('editUserAlert');
         const editButtons = document.querySelectorAll('.edit-user-btn');
 
@@ -1044,6 +1425,10 @@
                 const fullName = this.getAttribute('data-fullname') || '';
                 const email = this.getAttribute('data-email') || '';
                 const role = this.getAttribute('data-role') || 'viewer';
+                const position = this.getAttribute('data-position') || '';
+                const department = this.getAttribute('data-department') || '';
+                const baseAllowance = this.getAttribute('data-base-allowance') || '10400';
+                const workGoal = this.getAttribute('data-work-goal') || '';
                 
                 let layers = [];
                 try { layers = JSON.parse(this.getAttribute('data-layers')); } 
@@ -1054,6 +1439,10 @@
                 document.getElementById('editUserFullName').value = fullName;
                 document.getElementById('editUserEmail').value = email;
                 document.getElementById('editUserRole').value = role;
+                document.getElementById('editUserPosition').value = position;
+                document.getElementById('editUserDepartment').value = department;
+                document.getElementById('editUserBaseAllowance').value = baseAllowance;
+                document.getElementById('editUserWorkGoal').value = workGoal;
                 
                 document.getElementById('editUserPassword').value = '';
                 document.getElementById('editUserExpire').value = ''; 
@@ -1099,15 +1488,21 @@
                     });
                 }
 
+                const allowanceRaw = document.getElementById('editUserBaseAllowance').value.trim();
+
                 const payload = {
                     username: document.getElementById('editUserUsername').value.trim(),
                     full_name: document.getElementById('editUserFullName').value.trim(),
                     email: document.getElementById('editUserEmail').value.trim(),
+                    position: document.getElementById('editUserPosition').value.trim(),
+                    department: document.getElementById('editUserDepartment').value.trim(),
+                    work_goal: document.getElementById('editUserWorkGoal').value.trim(),
                     password: document.getElementById('editUserPassword').value,
                     role: selectedRole,
                     expire_days: document.getElementById('editUserExpire').value,
                     allowed_layers: allowed_layers 
                 };
+                if (allowanceRaw !== '') payload.base_allowance = Number(allowanceRaw);
 
                 fetch(`/admin/api/edit_user/${userId}`, {
                     method: 'POST',
@@ -1126,19 +1521,26 @@
                         editAlertBox.classList.add('alert-danger');
                         editAlertBox.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i> ${result.body.message}`;
                     }
-                }); // Закрывает .then(result => {
-            }); // Закрывает editUserForm.addEventListener
-        } // Закрывает if (editUserForm)
-    }); // Закрывает document.addEventListener
+                })
+                .catch(err => {
+                    editAlertBox.classList.remove('d-none', 'alert-success');
+                    editAlertBox.classList.add('alert-danger');
+                    editAlertBox.innerHTML = `<i class="bi bi-wifi-off me-1"></i> Ошибка соединения с сервером`;
+                    console.error(err);
+                });
+            });
+        }
+    });
     </script>
-    <!-- Скрипт: Модуль CRM (Доска руководителя + Таймлайн Ганта) -->
+
+    <!-- Скрипт: Модуль CRM (Доска + Многомесячный Гант + Аналитика + Excel-карты) -->
     <script>
     document.addEventListener('DOMContentLoaded', () => {
         let allLabTasks = [];
         let timelineTasksMap = {};
         let timelineEmployeesMap = {};
-        let currentTimelinePeriod = null;
-        let currentReviewContext = { isOverdue: false, isRevision: false, difficulty: 1.0, isBulkGroup: false, hasOverdueInGroup: false };
+        let timelineScale = { before: 1, after: 1 }; // Режим 3 месяца по умолчанию
+        let activeAnalyticsUserId = null;
 
         const assigneeSelectFilter = document.getElementById('filterAssignee');
         const crmTasksContainer = document.getElementById('crmTasksContainer');
@@ -1149,14 +1551,53 @@
         const reviewModal = reviewModalEl ? new bootstrap.Modal(reviewModalEl) : null;
         const reviewForm = document.getElementById('crmReviewForm');
 
-        const workCardModalEl = document.getElementById('workCardModal');
-        const workCardModal = workCardModalEl ? new bootstrap.Modal(workCardModalEl) : null;
+        const analyticsModalEl = document.getElementById('employeeAnalyticsModal');
+        const analyticsModal = analyticsModalEl ? new bootstrap.Modal(analyticsModalEl) : null;
+
+        const exportModalEl = document.getElementById('workCardExportModal');
+        const exportModal = exportModalEl ? new bootstrap.Modal(exportModalEl) : null;
+        const exportForm = document.getElementById('workCardExportForm');
+
+        function getCurrentMonthStr() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            return `${y}-${m}`;
+        }
+
+        function shiftMonthStr(monthStr, delta) {
+            const base = monthStr || getCurrentMonthStr();
+            const parts = base.split('-').map(Number);
+            const d = new Date(parts[0], (parts[1] || 1) - 1 + delta, 1);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        }
 
         function escapeHtml(str) {
-            if (!str) return '';
+            if (str === null || str === undefined) return '';
             const div = document.createElement('div');
-            div.textContent = str;
+            div.textContent = String(str);
             return div.innerHTML;
+        }
+
+        function showCrmToast(message, type = 'success') {
+            const container = document.getElementById('crmToastContainer');
+            if (!container || !message) return;
+            const bgClass = type === 'danger' ? 'text-bg-danger' : (type === 'warning' ? 'text-bg-warning' : 'text-bg-success');
+            const iconClass = type === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill';
+            const toastEl = document.createElement('div');
+            toastEl.className = `toast align-items-center ${bgClass} border-0 shadow`;
+            toastEl.setAttribute('role', 'alert');
+            toastEl.innerHTML = `
+                <div class="d-flex">
+                    <div class="toast-body fw-medium small">
+                        <i class="bi ${iconClass} me-2"></i>${escapeHtml(message)}
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Закрыть"></button>
+                </div>`;
+            container.appendChild(toastEl);
+            const bsToast = new bootstrap.Toast(toastEl, { delay: 6500 });
+            toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+            bsToast.show();
         }
 
         function resolveVisualStatus(task) {
@@ -1195,126 +1636,63 @@
             return html;
         }
 
-        // Бейдж сложности задачи (1.0 / 1.5 / 2.0)
-        function getDifficultyBadge(difficulty) {
-            const d = Number(difficulty || 1.0);
-            if (d >= 2.0) {
-                return `<span class="badge badge-diff-high rounded-pill px-2 py-1" title="Коэффициент сложности в KPI"><i class="bi bi-fire me-1"></i>Сложность ×${d.toFixed(1)}</span>`;
+        // Бейдж сложности задачи по complexity / complexity_label
+        function getComplexityBadge(complexity, complexityLabel) {
+            const c = Number(complexity || 1.0);
+            let label = complexityLabel;
+            if (!label) {
+                if (c <= 0.5) label = 'Лёгкая (×0.5)';
+                else if (c >= 2.0) label = 'Критическая (×2.0)';
+                else if (c >= 1.5) label = 'Сложная (×1.5)';
+                else label = 'Стандартная (×1.0)';
             }
-            if (d >= 1.5) {
-                return `<span class="badge badge-diff-medium rounded-pill px-2 py-1" title="Коэффициент сложности в KPI"><i class="bi bi-lightning-fill me-1"></i>Сложность ×${d.toFixed(1)}</span>`;
-            }
-            return `<span class="badge badge-diff-normal rounded-pill px-2 py-1" title="Коэффициент сложности в KPI">Сложность ×${d.toFixed(1)}</span>`;
+            if (c >= 2.0) return `<span class="badge badge-comp-critical rounded-pill px-2 py-1"><i class="bi bi-fire me-1"></i>${escapeHtml(label)}</span>`;
+            if (c >= 1.5) return `<span class="badge badge-comp-hard rounded-pill px-2 py-1"><i class="bi bi-lightning-fill me-1"></i>${escapeHtml(label)}</span>`;
+            if (c <= 0.5) return `<span class="badge badge-comp-easy rounded-pill px-2 py-1">${escapeHtml(label)}</span>`;
+            return `<span class="badge badge-comp-normal rounded-pill px-2 py-1">${escapeHtml(label)}</span>`;
         }
 
-        // Отображение оценки с учётом штрафных коэффициентов (raw_score vs final_score)
+        // Форматирование оценки с расшифровкой коэффициента (8.1/10 (оценка 9 × 0.9))
         function formatScoreDisplay(obj) {
             const finalVal = (obj.final_score !== null && obj.final_score !== undefined) ? obj.final_score : obj.score;
             if (finalVal === null || finalVal === undefined) return null;
 
-            const rawVal = obj.raw_score;
-            if (rawVal !== null && rawVal !== undefined && Number(rawVal) !== Number(finalVal)) {
-                const reason = obj.is_overdue ? 'просрочка ×0.8' : 'штраф';
-                return `${finalVal} / 10 (база ${rawVal}, ${reason})`;
+            const rawVal = obj.score;
+            const coef = obj.timeliness_coef;
+            if (rawVal !== null && rawVal !== undefined && coef !== null && coef !== undefined && Number(finalVal) !== Number(rawVal)) {
+                return `${finalVal}/10 (оценка ${rawVal} × ${coef})`;
             }
-            return `${finalVal} / 10`;
+            return `${finalVal}/10`;
         }
 
-        // Проверка системного риска на групповой задаче (бэк или клиентский fallback)
+        // Цветной класс бейджа балла сотрудника (ТЗ: >=8.5 зелёный, >=7 синий, >=5 оранжевый, <5 красный)
+        function getScorePillClass(score) {
+            if (score === null || score === undefined || Number(score) <= 0) return 'score-pill-gray';
+            const v = Number(score);
+            if (v >= 8.5) return 'score-pill-green';
+            if (v >= 7.0) return 'score-pill-blue';
+            if (v >= 5.0) return 'score-pill-orange';
+            return 'score-pill-red';
+        }
+
+        function getGradeColorClass(color) {
+            const allowed = ['green', 'blue', 'orange', 'red', 'gray'];
+            return allowed.includes(color) ? `grade-${color}` : 'grade-gray';
+        }
+
+        // Плашка системного риска для руководителя на групповых задачах
         function getManagementAlertReason(task) {
-            if (task.management_alert && task.management_alert.triggered) {
-                return task.management_alert.reason || 'Все исполнители испытывают трудности со сроками или требованиями.';
-            }
             const assignees = Array.isArray(task.assignees) ? task.assignees : [];
             if (task.is_group_task && assignees.length >= 2) {
                 const allOverdue = assignees.every(a => a.is_overdue);
-                const struggling = assignees.filter(a => a.is_overdue || a.is_revision || resolveVisualStatus(a) === 'overdue').length;
+                const struggling = assignees.filter(a =>
+                    a.is_overdue || a.is_revision || (a.revision_count && a.revision_count > 0) || resolveVisualStatus(a) === 'overdue'
+                ).length;
                 if (allOverdue || (struggling / assignees.length) >= 0.75) {
-                    return 'Все или большинство исполнителей не укладываются в срок или возвращены на доработку. Рекомендуется проверить ясность ТЗ, реалистичность дедлайна или декомпозировать задачу.';
+                    return 'Все или большинство исполнителей не укладываются в срок либо возвращены на доработку. Рекомендуется проверить ясность ТЗ, реалистичность дедлайна или декомпозировать задачу.';
                 }
             }
             return null;
-        }
-
-        // Расчёт характеристики сотрудника для Ганта (берёт emp.stats от бэка или считает сам)
-        function resolveEmployeeStats(emp) {
-            if (emp.stats && typeof emp.stats === 'object') {
-                return emp.stats;
-            }
-            const seen = new Map();
-            (emp.tracks || []).forEach(track => {
-                (track || []).forEach(t => {
-                    if (!seen.has(t.id)) seen.set(t.id, t);
-                });
-            });
-            const uniqueTasks = Array.from(seen.values());
-            let completedOnTime = 0, completedLate = 0, overdueActive = 0, revisions = 0;
-            let weightedSum = 0, weightTotal = 0;
-
-            uniqueTasks.forEach(t => {
-                const vs = resolveVisualStatus(t);
-                if (vs === 'completed_on_time') completedOnTime++;
-                else if (vs === 'completed_late') completedLate++;
-                else if (vs === 'overdue' || (t.is_overdue && t.status !== 'completed')) overdueActive++;
-                if (t.is_revision) revisions++;
-
-                const sc = (t.final_score !== null && t.final_score !== undefined) ? t.final_score : t.score;
-                if (sc !== null && sc !== undefined) {
-                    const w = Number(t.difficulty || 1.0);
-                    weightedSum += Number(sc) * w;
-                    weightTotal += w;
-                }
-            });
-
-            const finishedOrOverdue = completedOnTime + completedLate + overdueActive;
-            return {
-                avg_score: weightTotal > 0 ? Math.round((weightedSum / weightTotal) * 10) / 10 : null,
-                total_tasks: uniqueTasks.length,
-                completed_on_time: completedOnTime,
-                completed_late: completedLate,
-                overdue_active: overdueActive,
-                revisions_count: revisions,
-                reliability_pct: finishedOrOverdue > 0 ? Math.round((completedOnTime / finishedOrOverdue) * 100) : null
-            };
-        }
-
-        // Пересчёт предпросмотра штрафа в модальном окне оценки
-        function updateScorePenaltyPreview() {
-            const previewEl = document.getElementById('crmScorePenaltyPreview');
-            const scoreSelect = document.getElementById('crmApproveScore');
-            if (!previewEl || !scoreSelect) return;
-
-            const raw = Number(scoreSelect.value || 10);
-            const { isOverdue, isRevision, difficulty, isBulkGroup, hasOverdueInGroup } = currentReviewContext;
-
-            previewEl.classList.remove('d-none', 'alert-warning', 'alert-success', 'alert-info');
-
-            if (isBulkGroup && hasOverdueInGroup) {
-                const penalized = Math.max(1.0, Math.round(raw * 0.8 * 10) / 10);
-                previewEl.classList.add('alert-warning');
-                previewEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i>Массовое принятие: для просрочивших участников применится коэффициент <strong>×0.8</strong> (итог <strong>${penalized} / 10</strong>), для сдавших вовремя — <strong>${raw} / 10</strong>. Вес сложности: <strong>×${difficulty.toFixed(1)}</strong>.`;
-                return;
-            }
-
-            const kTime = isOverdue ? 0.8 : 1.0;
-            const revPenalty = isRevision ? 0.5 : 0;
-            const finalScore = Math.max(1.0, Math.round((raw * kTime - revPenalty) * 10) / 10);
-
-            if (isOverdue || isRevision) {
-                const parts = [];
-                if (isOverdue) parts.push('просрочка ×0.8');
-                if (isRevision) parts.push('доработка −0.5');
-                previewEl.classList.add('alert-warning');
-                previewEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i>Учтены коэффициенты (${parts.join(', ')}). Итоговый балл в KPI: <strong>${finalScore} / 10</strong> (сложность ×${difficulty.toFixed(1)}).`;
-            } else {
-                previewEl.classList.add('alert-success');
-                previewEl.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Сдано в срок без штрафов. Итоговый балл в KPI: <strong>${finalScore} / 10</strong> (сложность ×${difficulty.toFixed(1)}).`;
-            }
-        }
-
-        const approveScoreSelect = document.getElementById('crmApproveScore');
-        if (approveScoreSelect) {
-            approveScoreSelect.addEventListener('change', updateScorePenaltyPreview);
         }
 
         const assigneesListEl = document.getElementById('crmTaskAssigneesList');
@@ -1345,13 +1723,19 @@
                             const roleBadge = w.role === 'admin'
                                 ? '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill ms-1" style="font-size: 0.6rem;">Админ</span>'
                                 : '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill ms-1" style="font-size: 0.6rem;">Работник</span>';
+                            const deptBadge = w.department
+                                ? `<span class="text-muted ms-1" style="font-size: 0.7rem;">· ${escapeHtml(w.department)}</span>`
+                                : '';
+                            const scoreTag = (w.avg_score !== null && w.avg_score !== undefined && Number(w.avg_score) > 0)
+                                ? `<span class="badge ${getScorePillClass(w.avg_score)} rounded-pill ms-1" style="font-size: 0.62rem;">★ ${Number(w.avg_score).toFixed(1)}</span>`
+                                : '';
                             const label = w.full_name ? `${w.full_name} (@${w.username})` : w.username;
 
                             return `
                                 <div class="form-check mb-1">
                                     <input class="form-check-input crm-assignee-cb" type="checkbox" value="${w.id}" id="worker_cb_${w.id}">
                                     <label class="form-check-label small" for="worker_cb_${w.id}" style="cursor: pointer;">
-                                        ${escapeHtml(label)} ${roleBadge}
+                                        ${escapeHtml(label)} ${roleBadge} ${scoreTag} ${deptBadge}
                                     </label>
                                 </div>`;
                         }).join('');
@@ -1373,11 +1757,13 @@
         async function loadAllTasks() {
             const assigneeId = document.getElementById('filterAssignee').value;
             const status = document.getElementById('filterStatus').value;
+            const category = document.getElementById('filterCategory').value.trim();
             const month = document.getElementById('filterMonth').value;
 
             const params = new URLSearchParams();
             if (assigneeId) params.append('assignee_id', assigneeId);
             if (status) params.append('status', status);
+            if (category) params.append('category', category);
             if (month) params.append('month', month);
 
             const queryString = params.toString() ? `?${params.toString()}` : '';
@@ -1439,6 +1825,15 @@
                 const assignees = Array.isArray(task.assignees) ? task.assignees : [];
                 const isGroup = task.is_group_task === true;
 
+                const categoryBadge = task.category
+                    ? `<span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-2 py-1"><i class="bi bi-tag me-1"></i>${escapeHtml(task.category)}</span>`
+                    : '';
+
+                const revCount = Number(task.revision_count || 0);
+                const revisionBadge = (!isGroup && revCount > 0)
+                    ? `<span class="badge bg-warning bg-opacity-25 text-dark border border-warning rounded-pill px-2 py-1"><i class="bi bi-arrow-repeat me-1"></i>Доработок: ${revCount}</span>`
+                    : '';
+
                 const groupProgressBadge = (isGroup && task.progress)
                     ? `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1">
                            <i class="bi bi-people-fill me-1"></i>Готово: ${escapeHtml(task.progress.label)}
@@ -1448,15 +1843,14 @@
                 const singleScoreText = !isGroup ? formatScoreDisplay(task) : null;
                 const singleScoreBadge = singleScoreText
                     ? `<span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">
-                           <i class="bi bi-star-fill me-1"></i>Оценка: ${escapeHtml(singleScoreText)}
+                           <i class="bi bi-star-fill me-1"></i>${escapeHtml(singleScoreText)}
                        </span>`
                     : '';
 
-                // Плашка системного риска для групповой задачи
                 const managementRiskReason = getManagementAlertReason(task);
                 const managementRiskHtml = managementRiskReason
                     ? `<div class="management-risk-alert p-3 mb-3 small d-flex align-items-start gap-2">
-                           <i class="bi bi-exclamation-diamond-fill fs-5 flex-shrink-0 mt-0"></i>
+                           <i class="bi bi-exclamation-diamond-fill fs-5 flex-shrink-0"></i>
                            <div>
                                <div class="fw-bold mb-1">Системный риск постановки задачи</div>
                                <div>${escapeHtml(managementRiskReason)}</div>
@@ -1473,12 +1867,15 @@
                         const aScore = aScoreStr
                             ? ` <span class="fw-bold text-warning ms-1"><i class="bi bi-star-fill"></i> ${escapeHtml(aScoreStr)}</span>`
                             : '';
+                        const aRev = Number(a.revision_count || 0) > 0
+                            ? ` <span class="text-danger fw-bold ms-1" title="Возвраты на доработку">↻${a.revision_count}</span>`
+                            : '';
 
                         return `
                             <span class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill border bg-light small">
                                 <i class="timeline-legend-dot status-${escapeHtml(aStatus)}" style="border-radius: 50%; width: 10px; height: 10px;"></i>
                                 <span class="fw-medium">${escapeHtml(aName)}</span>
-                                ${aScore}
+                                ${aScore}${aRev}
                             </span>`;
                     }).join('');
 
@@ -1507,6 +1904,13 @@
                         const itemsHtml = activeReports.map(a => {
                             const aStatus = resolveVisualStatus(a);
                             const aName = a.full_name ? `${a.full_name} (@${a.username})` : a.username;
+                            const aScoreStr = formatScoreDisplay(a);
+                            const aScorePill = aScoreStr
+                                ? `<span class="badge bg-warning text-dark rounded-pill ms-1"><i class="bi bi-star-fill me-1"></i>${escapeHtml(aScoreStr)}</span>`
+                                : '';
+                            const aRevBadge = Number(a.revision_count || 0) > 0
+                                ? `<span class="badge bg-light text-danger border rounded-pill ms-1">Доработок: ${a.revision_count}</span>`
+                                : '';
 
                             const fileBtn = a.has_attachment
                                 ? `<a href="${escapeHtml(a.attachment_url)}" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 ms-2" style="font-size: 0.72rem;" target="_blank">
@@ -1543,8 +1947,8 @@
                             return `
                                 <div class="bg-light rounded-3 p-3 border card-status-${escapeHtml(aStatus)}">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                                        <span class="fw-bold small"><i class="bi bi-person-check me-1"></i>${escapeHtml(aName)}</span>
-                                        <div>${getStatusBadges(a)}</div>
+                                        <span class="fw-bold small"><i class="bi bi-person-check me-1"></i>${escapeHtml(aName)} ${aRevBadge}</span>
+                                        <div class="d-flex flex-wrap align-items-center gap-1">${getStatusBadges(a)} ${aScorePill}</div>
                                     </div>
                                     ${(a.employee_report || a.has_attachment) ? `
                                         <div class="small mt-1" style="white-space: pre-wrap;">${escapeHtml(a.employee_report || 'Файл без текстового комментария')}${fileBtn}</div>
@@ -1573,7 +1977,7 @@
                             <div class="bg-light rounded-3 p-3 mb-3 border">
                                 <small class="text-muted fw-bold d-block mb-1" style="font-size: 0.72rem;">ОТЧЕТ ИСПОЛНИТЕЛЯ:</small>
                                 <div class="small" style="white-space: pre-wrap;">${escapeHtml(task.employee_report || '')}</div>
-                                ${task.has_attachment ? `<div class="mt-2"><a href="${escapeHtml(task.attachment_url)}" class="btn btn-sm btn-outline-primary rounded-pill" target="_blank"><i class="bi bi-paperclip me-1"></i>Скачать файл</a></div>` : ''}
+                                ${task.has_attachment ? `<div class="mt-2"><a href="${escapeHtml(task.attachment_url)}" class="btn btn-sm btn-outline-primary rounded-pill" target="_blank"><i class="bi bi-paperclip me-1"></i>${escapeHtml(task.attachment_name || 'Скачать файл')}</a></div>` : ''}
                             </div>`;
                     }
                 }
@@ -1606,6 +2010,10 @@
                         <i class="bi bi-trash3 me-1"></i>Удалить
                     </button>`;
 
+                const excelMetaHtml = (task.plan_value !== null && task.plan_value !== undefined)
+                    ? `<div><i class="bi bi-file-earmark-spreadsheet me-1"></i>План: <strong>${task.plan_value} ${escapeHtml(task.unit || '%')}</strong>${task.weight ? ` (вес ${task.weight}%)` : ''}</div>`
+                    : '';
+
                 return `
                     <div class="col-12">
                         <div class="card border shadow-sm rounded-4 card-status-${escapeHtml(vStatus)}">
@@ -1615,7 +2023,9 @@
                                         <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
                                             <span class="text-muted small fw-bold">#${task.id}</span>
                                             ${getStatusBadges(task)}
-                                            ${getDifficultyBadge(task.difficulty)}
+                                            ${getComplexityBadge(task.complexity, task.complexity_label)}
+                                            ${categoryBadge}
+                                            ${revisionBadge}
                                             ${groupProgressBadge}
                                         </div>
                                         <h5 class="fw-bold mb-1" style="color: var(--geo-dark);">${escapeHtml(task.title)}</h5>
@@ -1637,6 +2047,7 @@
                                     <div class="${task.is_overdue ? 'text-danger fw-bold' : ''}">
                                         <i class="bi bi-alarm me-1"></i>Дедлайн: <strong>${escapeHtml(task.deadline || 'Без срока')}</strong>
                                     </div>
+                                    ${excelMetaHtml}
                                     ${task.completed_at ? `<div><i class="bi bi-check2-all me-1"></i>Завершена: <strong>${escapeHtml(task.completed_at)}</strong></div>` : ''}
                                 </div>
 
@@ -1659,9 +2070,12 @@
 
                 const title = document.getElementById('crmTaskTitle').value.trim();
                 const deadlineVal = document.getElementById('crmTaskDeadline').value;
-                const difficultyEl = document.getElementById('crmTaskDifficulty');
-                const difficultyVal = difficultyEl ? (parseFloat(difficultyEl.value) || 1.0) : 1.0;
+                const complexityVal = parseFloat(document.getElementById('crmTaskComplexity').value) || 1.0;
                 const description = document.getElementById('crmTaskDescription').value.trim();
+                const categoryVal = document.getElementById('crmTaskCategory').value.trim();
+                const unitVal = document.getElementById('crmTaskUnit').value || '%';
+                const planRaw = document.getElementById('crmTaskPlanValue').value.trim();
+                const weightRaw = document.getElementById('crmTaskWeight').value.trim();
                 const assigneeIds = Array.from(document.querySelectorAll('.crm-assignee-cb:checked')).map(cb => Number(cb.value));
 
                 if (!title || assigneeIds.length === 0) {
@@ -1678,7 +2092,11 @@
                     description: description,
                     assignee_ids: assigneeIds,
                     deadline: deadlineVal ? deadlineVal : null,
-                    difficulty: difficultyVal
+                    complexity: complexityVal,
+                    category: categoryVal,
+                    unit: unitVal,
+                    plan_value: planRaw !== '' ? Number(planRaw) : null,
+                    weight: weightRaw !== '' ? Number(weightRaw) : null
                 };
 
                 try {
@@ -1695,8 +2113,10 @@
                                 <i class="bi bi-check-circle-fill me-2"></i>${escapeHtml(data.message || 'Задача успешно назначена сотруднику!')}
                             </div>`;
                         createTaskForm.reset();
+                        document.getElementById('crmTaskComplexity').value = '1.0';
                         await loadAllTasks();
                         await loadTimeline();
+                        await loadLabAnalytics();
                     } else {
                         alertBox.innerHTML = `
                             <div class="alert alert-danger small py-2 mb-3">
@@ -1748,20 +2168,16 @@
                 commentBlock.classList.remove('d-none');
                 deadlineBlock.classList.add('d-none');
 
+                // Проставляем текущую сложность задачи для опциональной корректировки
+                const compSel = document.getElementById('crmApproveComplexity');
+                const taskComp = Number(task.complexity || 1.0).toFixed(1);
+                compSel.value = ['0.5', '1.0', '1.5', '2.0'].includes(taskComp) ? taskComp : '1.0';
+                document.getElementById('crmApproveFactValue').value = '';
+
                 commentLabel.innerHTML = 'Комментарий руководителя (отзыв к оценке, опционально)';
                 commentHint.textContent = 'Вы можете оставить комментарий к выполненной работе или оставить поле пустым.';
                 commentInput.required = false;
                 deadlineInput.required = false;
-
-                const isBulkGroup = !targetUserId && task.is_group_task === true && assignees.length > 1;
-                currentReviewContext = {
-                    isOverdue: targetAssignee ? Boolean(targetAssignee.is_overdue) : Boolean(task.is_overdue),
-                    isRevision: targetAssignee ? Boolean(targetAssignee.is_revision) : Boolean(task.is_revision),
-                    difficulty: Number(task.difficulty || 1.0),
-                    isBulkGroup: isBulkGroup,
-                    hasOverdueInGroup: isBulkGroup && assignees.some(a => a.status === 'review' && a.is_overdue)
-                };
-                updateScorePenaltyPreview();
             } else if (actionType === 'reject') {
                 modalTitle.textContent = 'Вернуть задачу на доработку';
                 approveBlock.classList.add('d-none');
@@ -1816,8 +2232,10 @@
                     const res = await fetch(`/api/tasks/${taskId}/delete`, { method: 'POST' });
                     const data = await res.json();
                     if (data.status === 'success') {
+                        showCrmToast(data.message || `Задача #${taskId} удалена.`, 'success');
                         await loadAllTasks();
                         await loadTimeline();
+                        await loadLabAnalytics();
                     } else {
                         alert(data.message || 'Ошибка удаления задачи');
                         deleteBtn.disabled = false;
@@ -1847,6 +2265,10 @@
 
                 if (actionType === 'approve') {
                     payload.score = Number(document.getElementById('crmApproveScore').value);
+                    const compVal = parseFloat(document.getElementById('crmApproveComplexity').value);
+                    if (!isNaN(compVal)) payload.complexity = compVal;
+                    const factRaw = document.getElementById('crmApproveFactValue').value.trim();
+                    payload.fact_value = factRaw !== '' ? Number(factRaw) : null;
                     if (commentVal) {
                         payload.reviewer_comment = commentVal;
                     }
@@ -1882,8 +2304,11 @@
 
                     if (res.ok && data.status === 'success') {
                         reviewModal.hide();
+                        showCrmToast(data.message || 'Операция успешно выполнена!', 'success');
                         await loadAllTasks();
                         await loadTimeline();
+                        await loadLabAnalytics();
+                        await loadWorkers();
                     } else {
                         errorBox.textContent = data.message || 'Ошибка при выполнении операции.';
                         errorBox.classList.remove('d-none');
@@ -1898,15 +2323,84 @@
         }
 
         // ==========================================================
-        // ЛОГИКА ТАЙМЛАЙНА (ДИАГРАММА ГАНТА + ПРОКРУТКА + KPI)
+        // МОДАЛКА ВЫГРУЗКИ РАБОЧЕЙ КАРТЫ (EXCEL / ZIP)
         // ==========================================================
-        function scrollTimelineToToday() {
+        function openWorkCardExportModal(mode, userInfo = null, defaultMonth = '') {
+            if (!exportModal) return;
+            document.getElementById('exportMode').value = mode;
+            document.getElementById('exportUserId').value = userInfo ? (userInfo.user_id || userInfo.id || '') : '';
+            document.getElementById('exportMonthInput').value = defaultMonth || document.getElementById('timelineMonthInput').value || getCurrentMonthStr();
+            document.getElementById('exportOnlyCompletedChk').checked = false;
+            document.getElementById('exportGoalInput').value = '';
+
+            const titleEl = document.getElementById('exportModalTitle');
+            const subEl = document.getElementById('exportModalSubtitle');
+            const allowanceWrap = document.getElementById('exportAllowanceWrap');
+            const goalWrap = document.getElementById('exportGoalWrap');
+            const submitBtn = document.getElementById('exportSubmitBtn');
+
+            if (mode === 'all') {
+                titleEl.innerHTML = '<i class="bi bi-file-earmark-zip-fill me-2 text-success"></i>Массовая выгрузка карт (ZIP)';
+                subEl.textContent = 'Все индивидуальные Excel-карты сотрудников за выбранный месяц';
+                allowanceWrap.classList.add('d-none');
+                goalWrap.classList.add('d-none');
+                submitBtn.innerHTML = '<i class="bi bi-download me-2"></i>Скачать архив (.zip)';
+            } else {
+                const name = userInfo ? (userInfo.full_name || userInfo.username || `ID ${userInfo.user_id}`) : 'Сотрудник';
+                titleEl.innerHTML = '<i class="bi bi-file-earmark-excel-fill me-2 text-success"></i>Рабочая карта сотрудника (.xlsx)';
+                subEl.textContent = name;
+                allowanceWrap.classList.remove('d-none');
+                goalWrap.classList.remove('d-none');
+                document.getElementById('exportBaseAllowanceInput').value = (userInfo && userInfo.base_allowance !== undefined && userInfo.base_allowance !== null) ? userInfo.base_allowance : '';
+                submitBtn.innerHTML = '<i class="bi bi-download me-2"></i>Скачать Excel (.xlsx)';
+            }
+            exportModal.show();
+        }
+
+        if (exportForm) {
+            exportForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const mode = document.getElementById('exportMode').value;
+                const userId = document.getElementById('exportUserId').value;
+                const month = document.getElementById('exportMonthInput').value;
+                const baseAllowance = document.getElementById('exportBaseAllowanceInput').value.trim();
+                const empName = document.getElementById('exportEmployerNameInput').value.trim();
+                const empPos = document.getElementById('exportEmployerPositionInput').value.trim();
+                const goal = document.getElementById('exportGoalInput').value.trim();
+                const onlyCompleted = document.getElementById('exportOnlyCompletedChk').checked;
+
+                const params = new URLSearchParams();
+                if (month) params.set('month', month);
+                if (empName) params.set('employer_name', empName);
+                if (empPos) params.set('employer_position', empPos);
+                params.set('only_completed', onlyCompleted ? 'true' : 'false');
+
+                let url = '';
+                if (mode === 'all') {
+                    url = `/api/workcard/export_all?${params.toString()}`;
+                } else {
+                    if (baseAllowance !== '') params.set('base_allowance', baseAllowance);
+                    if (goal) params.set('goal', goal);
+                    url = `/api/workcard/export/${userId}?${params.toString()}`;
+                }
+
+                exportModal.hide();
+                window.location.href = url;
+            });
+        }
+
+        // ==========================================================
+        // ЛОГИКА МНОГОМЕСЯЧНОГО ТАЙМЛАЙНА (ГАНТ)
+        // ==========================================================
+        function scrollTimelineToToday(instant = false) {
             const wrapper = timelineContainer.querySelector('.timeline-scroll-wrapper');
-            if (!wrapper) return;
+            if (!wrapper || wrapper.clientWidth === 0) return;
             const todayCell = wrapper.querySelector('.timeline-day-cell.is-today');
             if (todayCell) {
-                const offset = Math.max(0, todayCell.offsetLeft - 320);
-                wrapper.scrollTo({ left: offset, behavior: 'smooth' });
+                const leftStickyWidth = 270;
+                const visibleGridWidth = Math.max(0, wrapper.clientWidth - leftStickyWidth);
+                const targetLeft = Math.max(0, todayCell.offsetLeft - leftStickyWidth - visibleGridWidth / 2 + 17);
+                wrapper.scrollTo({ left: targetLeft, behavior: instant ? 'auto' : 'smooth' });
             }
         }
 
@@ -1914,7 +2408,6 @@
             const wrapper = timelineContainer.querySelector('.timeline-scroll-wrapper');
             if (!wrapper) return;
 
-            // Shift + колёсико = горизонтальная прокрутка
             wrapper.addEventListener('wheel', (e) => {
                 if (e.shiftKey && Math.abs(e.deltaY) > 0) {
                     e.preventDefault();
@@ -1922,7 +2415,6 @@
                 }
             }, { passive: false });
 
-            // Перетаскивание пустого поля мышкой
             let isDown = false, startX = 0, scrollStart = 0;
             wrapper.addEventListener('mousedown', (e) => {
                 if (e.target.closest('.task-bar, button, a, input, .timeline-emp-cell')) return;
@@ -1945,7 +2437,10 @@
         }
 
         async function loadTimeline() {
-            const monthVal = document.getElementById('timelineMonthInput').value;
+            const monthInput = document.getElementById('timelineMonthInput');
+            if (!monthInput.value) monthInput.value = getCurrentMonthStr();
+
+            const monthVal = monthInput.value;
             const startVal = document.getElementById('timelineStartInput').value;
             const endVal = document.getElementById('timelineEndInput').value;
 
@@ -1953,14 +2448,14 @@
             if (startVal && endVal) {
                 params.append('start_date', startVal);
                 params.append('end_date', endVal);
-            } else if (monthVal) {
-                params.append('month', monthVal);
+            } else {
+                if (monthVal) params.append('month', monthVal);
+                params.append('months_before', String(timelineScale.before));
+                params.append('months_after', String(timelineScale.after));
             }
 
-            const qs = params.toString() ? `?${params.toString()}` : '';
-
             try {
-                const res = await fetch(`/api/tasks/timeline${qs}`);
+                const res = await fetch(`/api/tasks/timeline?${params.toString()}`);
                 const data = await res.json();
 
                 if (data.status !== 'success') {
@@ -1978,14 +2473,25 @@
 
         function renderTimeline(data) {
             const period = data.period || { total_days: 31, start_date: '', end_date: '' };
+            const monthsHeader = Array.isArray(data.months_header) ? data.months_header : [];
             const daysGrid = data.days_grid || [];
             const employees = data.employees || [];
+            const labStats = data.lab_stats || null;
             const totalDays = period.total_days || daysGrid.length || 31;
-            currentTimelinePeriod = period;
 
             const subtitleEl = document.getElementById('timelinePeriodSubtitle');
             if (subtitleEl && period.start_date && period.end_date) {
                 subtitleEl.textContent = `Период: ${period.start_date} — ${period.end_date} (${totalDays} дн.)`;
+            }
+
+            // Заполнение сводной плашки лаборатории над Гантом
+            const labBar = document.getElementById('timelineLabStatsBar');
+            if (labStats && labBar) {
+                labBar.classList.remove('d-none');
+                document.getElementById('tlLabAvgScore').textContent = (labStats.lab_avg_score !== null && labStats.lab_avg_score !== undefined) ? Number(labStats.lab_avg_score).toFixed(2) : '—';
+                document.getElementById('tlLabPeriodAvg').textContent = (labStats.lab_period_avg_score !== null && labStats.lab_period_avg_score !== undefined) ? `${Number(labStats.lab_period_avg_score).toFixed(2)} / 10` : '—';
+                document.getElementById('tlLabOverdue').textContent = labStats.active_overdue_total ?? 0;
+                document.getElementById('tlLabCompleted').textContent = `${labStats.completed_in_period ?? 0} / ${labStats.total_assignments_in_period ?? 0}`;
             }
 
             if (employees.length === 0) {
@@ -2002,6 +2508,17 @@
             timelineEmployeesMap = {};
             const weekdayShort = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
+            // 1. Верхний этаж шапки: Месяцы
+            const headerMonthsHtml = monthsHeader.length > 0
+                ? `<div class="timeline-months-grid">
+                       ${monthsHeader.map(m => `
+                           <div class="timeline-month-cell" style="grid-column: span ${m.days_count};" title="${escapeHtml(m.label)}">
+                               ${escapeHtml(m.label)}
+                           </div>`).join('')}
+                   </div>`
+                : '';
+
+            // 2. Нижний этаж шапки: Дни
             const headerDaysHtml = daysGrid.map(d => {
                 const classes = ['timeline-day-cell'];
                 if (d.is_weekend) classes.push('is-weekend');
@@ -2011,30 +2528,26 @@
                 return `
                     <div class="${classes.join(' ')}" title="${escapeHtml(d.date)}">
                         <div>${d.day}</div>
-                        ${wdLabel ? `<div style="font-size: 0.62rem; opacity: 0.75;">${wdLabel}</div>` : ''}
+                        ${wdLabel ? `<div style="font-size: 0.6rem; opacity: 0.75;">${wdLabel}</div>` : ''}
                     </div>`;
             }).join('');
 
+            // 3. Строки сотрудников и дорожки
             const employeesHtml = employees.map(emp => {
                 const tracks = Array.isArray(emp.tracks) && emp.tracks.length > 0 ? emp.tracks : [[]];
                 const empName = emp.full_name || emp.username;
                 const initials = emp.initials || empName.slice(0, 2).toUpperCase();
-                const empStats = resolveEmployeeStats(emp);
-                timelineEmployeesMap[emp.user_id] = { ...emp, resolvedStats: empStats };
+                timelineEmployeesMap[emp.user_id] = emp;
 
-                // Бейдж среднего балла сотрудника
-                const avg = empStats.avg_score;
-                let kpiBadgeClass = 'bg-secondary bg-opacity-10 text-secondary border-secondary';
-                let kpiLabel = '—';
-                if (avg !== null && avg !== undefined) {
-                    kpiLabel = `★ ${Number(avg).toFixed(1)}`;
-                    if (avg >= 8) kpiBadgeClass = 'bg-success bg-opacity-10 text-success border-success';
-                    else if (avg >= 5) kpiBadgeClass = 'bg-warning bg-opacity-25 text-dark border-warning';
-                    else kpiBadgeClass = 'bg-danger bg-opacity-10 text-danger border-danger';
-                }
+                const avgVal = emp.avg_score;
+                const scoreText = (avgVal !== null && avgVal !== undefined && Number(avgVal) > 0) ? Number(avgVal).toFixed(1) : '—';
+                const scorePillClass = getScorePillClass(avgVal);
+                const overdueCnt = Number(emp.overdue_count || 0);
+                const overdueBadge = overdueCnt > 0
+                    ? `<span class="badge bg-danger rounded-pill px-1 py-0" style="font-size: 0.65rem;" title="Активных просрочек: ${overdueCnt}">!${overdueCnt}</span>`
+                    : '';
 
-                const lateTotal = (empStats.completed_late || 0) + (empStats.overdue_active || 0);
-                const empTooltip = `Вовремя: ${empStats.completed_on_time || 0} | Просрочено: ${lateTotal} | Доработки: ${empStats.revisions_count || 0}`;
+                const empTooltip = `${empName}${emp.position ? ' — ' + emp.position : ''}\nОбщий балл: ${scoreText} | За период: ${emp.period_avg_score ?? '—'} | Завершено: ${emp.completed_count ?? 0} | Просрочек: ${overdueCnt}`;
 
                 const tracksHtml = tracks.map(track => {
                     const barsHtml = (track || []).map(task => {
@@ -2053,24 +2566,12 @@
 
                         let coAssigneesTooltip = '';
                         if (task.is_group_task && Array.isArray(task.assignees) && task.assignees.length > 0) {
-                            const statusRu = {
-                                'pending': 'не принял',
-                                'in_progress': 'в работе',
-                                'revision': 'на доработке',
-                                'review': 'на проверке',
-                                'completed_on_time': 'выполнено',
-                                'completed_late': 'выполнено с просрочкой',
-                                'overdue': 'просрочено'
-                            };
-                            const listStr = task.assignees.map(a => {
-                                const st = statusRu[resolveVisualStatus(a)] || a.status;
-                                return `${a.full_name || a.username}: ${st}`;
-                            }).join(', ');
+                            const listStr = task.assignees.map(a => `${a.full_name || a.username}: ${getStatusLabelRu(a)}`).join(', ');
                             coAssigneesTooltip = `\nУчастники (${task.progress ? task.progress.label : ''}): ${listStr}`;
                         }
 
-                        const diffNote = task.difficulty ? ` [×${Number(task.difficulty).toFixed(1)}]` : '';
-                        const tooltip = `#${task.id} ${task.title}${diffNote}${dateRange}${coAssigneesTooltip}${task.reviewer_comment ? '\nЗамечание: ' + task.reviewer_comment : ''}`;
+                        const compTag = task.complexity_label ? ` [${task.complexity_label}]` : (task.complexity ? ` [×${task.complexity}]` : '');
+                        const tooltip = `#${task.id} ${task.title}${compTag}${dateRange}${coAssigneesTooltip}${task.reviewer_comment ? '\nЗамечание: ' + task.reviewer_comment : ''}`;
 
                         return `
                             <div class="task-bar status-${escapeHtml(vStatus)}"
@@ -2088,24 +2589,27 @@
                 return `
                     <div class="timeline-emp-row">
                         <div class="timeline-emp-cell" title="${escapeHtml(empTooltip)}">
-                            <div class="timeline-avatar">${escapeHtml(initials)}</div>
-                            <div class="text-truncate flex-grow-1">
-                                <div class="fw-bold small text-truncate" title="${escapeHtml(empName)}">${escapeHtml(empName)}</div>
-                                <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                    <span class="badge ${kpiBadgeClass} border border-opacity-25 rounded-pill px-2 py-0" style="font-size: 0.68rem;">
-                                        ${kpiLabel}
-                                    </span>
-                                    <span class="text-muted" style="font-size: 0.68rem;">
-                                        ✓${empStats.completed_on_time || 0}${lateTotal > 0 ? ` <span class="text-danger fw-bold">!${lateTotal}</span>` : ''}
-                                    </span>
+                            <div class="d-flex align-items-center gap-2 flex-grow-1 overflow-hidden timeline-emp-clickable btn-open-analytics" data-userid="${emp.user_id}">
+                                <div class="timeline-avatar">${escapeHtml(initials)}</div>
+                                <div class="text-truncate">
+                                    <div class="fw-bold small text-truncate">${escapeHtml(empName)}</div>
+                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
+                                        <span class="badge ${scorePillClass} rounded-pill px-2 py-0" style="font-size: 0.68rem;">
+                                            ★ ${scoreText}
+                                        </span>
+                                        ${overdueBadge}
+                                        ${emp.department ? `<span class="text-muted text-truncate" style="font-size: 0.65rem; max-width: 90px;">${escapeHtml(emp.department)}</span>` : ''}
+                                    </div>
                                 </div>
                             </div>
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-primary border-0 p-1 flex-shrink-0 btn-open-work-card"
-                                    data-userid="${emp.user_id}"
-                                    title="Открыть рабочую карту и характеристику">
-                                <i class="bi bi-person-vcard fs-6"></i>
-                            </button>
+                            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                <button type="button" class="btn btn-sm btn-outline-primary border-0 p-1 btn-open-analytics" data-userid="${emp.user_id}" title="Характеристика сотрудника">
+                                    <i class="bi bi-person-vcard"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-success border-0 p-1 btn-open-excel" data-userid="${emp.user_id}" title="Скачать Рабочую карту (.xlsx)">
+                                    <i class="bi bi-file-earmark-excel-fill"></i>
+                                </button>
+                            </div>
                         </div>
                         <div class="timeline-tracks-container">
                             ${tracksHtml}
@@ -2118,8 +2622,11 @@
                     <div class="timeline-table" style="--total-days: ${totalDays};">
                         <div class="timeline-header-row">
                             <div class="timeline-emp-cell">Сотрудник / KPI</div>
-                            <div class="timeline-days-grid">
-                                ${headerDaysHtml}
+                            <div class="timeline-header-right">
+                                ${headerMonthsHtml}
+                                <div class="timeline-days-grid">
+                                    ${headerDaysHtml}
+                                </div>
                             </div>
                         </div>
                         ${employeesHtml}
@@ -2127,186 +2634,364 @@
                 </div>`;
 
             attachTimelineScrollBehavior();
-            setTimeout(scrollTimelineToToday, 80);
+            setTimeout(() => scrollTimelineToToday(false), 100);
         }
 
         // ==========================================================
-        // МОДАЛКА «РАБОЧАЯ КАРТА И ХАРАКТЕРИСТИКА СОТРУДНИКА»
+        // МОДАЛКА ХАРАКТЕРИСТИКИ СОТРУДНИКА (GET /api/analytics/user/<id>)
         // ==========================================================
-        function renderWorkCardHtml(cardData) {
-            const emp = cardData.employee || {};
-            const st = cardData.stats || {};
-            const tasks = Array.isArray(cardData.tasks) ? cardData.tasks : [];
-            const periodLabel = cardData.period_label || 'Текущий период';
-            const avgDisplay = (st.avg_score !== null && st.avg_score !== undefined) ? Number(st.avg_score).toFixed(1) : '—';
-            const lateTotal = (st.completed_late || 0) + (st.overdue_active || 0);
-            const relDisplay = (st.reliability_pct !== null && st.reliability_pct !== undefined) ? `${st.reliability_pct}%` : '—';
+        function normalizeComplexityRows(raw) {
+            if (!raw) return [];
+            if (Array.isArray(raw)) return raw;
+            if (typeof raw === 'object') {
+                return Object.entries(raw).map(([key, val]) => {
+                    if (typeof val === 'object' && val !== null) {
+                        return { label: val.label || `×${key}`, ...val };
+                    }
+                    return { label: `×${key}`, count: val, avg_score: null };
+                });
+            }
+            return [];
+        }
 
-            const rowsHtml = tasks.length > 0
-                ? tasks.map((t, idx) => {
-                    const diff = Number(t.difficulty || 1.0).toFixed(1);
-                    const scoreStr = formatScoreDisplay(t) || '—';
+        async function loadEmployeeAnalytics(userId, monthStr = '') {
+            activeAnalyticsUserId = userId;
+            const bodyEl = document.getElementById('empAnalyticsBody');
+            const subEl = document.getElementById('empAnalyticsSubtitle');
+            const monthInput = document.getElementById('empAnalyticsMonthInput');
+            if (monthInput) monthInput.value = monthStr || '';
+
+            bodyEl.innerHTML = `
+                <div class="text-center py-5 text-muted">
+                    <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                    Загрузка характеристики сотрудника...
+                </div>`;
+
+            const params = new URLSearchParams();
+            if (monthStr) params.set('month', monthStr);
+            const qs = params.toString() ? `?${params.toString()}` : '';
+
+            try {
+                const res = await fetch(`/api/analytics/user/${userId}${qs}`);
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') {
+                    throw new Error(data.message || 'Ошибка получения аналитики');
+                }
+
+                const a = data.analytics || {};
+                const profile = a.profile || {};
+                const character = a.character || { grade: 'N/A', title: 'Недостаточно данных', color: 'gray', summary: '' };
+                const scores = a.scores || {};
+                const counts = a.counts || {};
+                const rates = a.rates || {};
+                const byComplexity = normalizeComplexityRows(a.by_complexity || data.by_complexity);
+                const tasksList = Array.isArray(a.tasks) ? a.tasks : (Array.isArray(data.tasks) ? data.tasks : []);
+
+                const periodText = (data.period && data.period.start_date && data.period.end_date)
+                    ? `${data.period.start_date} — ${data.period.end_date}`
+                    : 'За всё время';
+
+                subEl.textContent = `${profile.full_name || profile.username || 'Сотрудник'} · ${periodText}`;
+                timelineEmployeesMap[userId] = { ...(timelineEmployeesMap[userId] || {}), ...profile, user_id: userId };
+
+                const coefImpact = Number(scores.coef_impact || 0);
+                const coefImpactStr = coefImpact > 0 ? `+${coefImpact.toFixed(2)}` : coefImpact.toFixed(2);
+                const coefImpactColor = coefImpact > 0 ? 'text-success' : (coefImpact < 0 ? 'text-danger' : 'text-muted');
+
+                // Мини-таблица по сложности
+                let complexitySection = '';
+                if (byComplexity.length > 0) {
+                    const compRows = byComplexity.map(row => {
+                        const lbl = row.label || row.complexity_label || (row.complexity ? `×${row.complexity}` : '—');
+                        const cnt = row.completed ?? row.count ?? row.total ?? 0;
+                        const avgS = (row.avg_score !== null && row.avg_score !== undefined) ? Number(row.avg_score).toFixed(2) : '—';
+                        return `
+                            <tr>
+                                <td class="fw-medium">${escapeHtml(lbl)}</td>
+                                <td class="text-center">${cnt}</td>
+                                <td class="text-center fw-bold">${avgS}</td>
+                            </tr>`;
+                    }).join('');
+                    complexitySection = `
+                        <div class="mb-4">
+                            <h6 class="fw-bold small text-uppercase text-muted mb-2"><i class="bi bi-bar-chart-steps me-1"></i>Разбивка по сложности задач</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>Уровень сложности</th><th class="text-center">Выполнено / Всего</th><th class="text-center">Средний балл</th></tr>
+                                    </thead>
+                                    <tbody>${compRows}</tbody>
+                                </table>
+                            </div>
+                        </div>`;
+                }
+
+                // Таблица истории задач
+                const taskRows = tasksList.length > 0
+                    ? tasksList.map(t => {
+                        const scStr = formatScoreDisplay(t) || '—';
+                        return `
+                            <tr>
+                                <td class="fw-medium">#${t.id || ''} ${escapeHtml(t.title)}</td>
+                                <td>${getComplexityBadge(t.complexity, t.complexity_label)}</td>
+                                <td class="small text-nowrap">${escapeHtml(t.deadline || '—')}</td>
+                                <td>${getStatusBadges(t)}</td>
+                                <td class="text-center">${t.revision_count || 0}</td>
+                                <td class="fw-bold text-nowrap">${escapeHtml(scStr)}</td>
+                            </tr>`;
+                    }).join('')
+                    : `<tr><td colspan="6" class="text-center text-muted py-3">За выбранный период задач нет.</td></tr>`;
+
+                bodyEl.innerHTML = `
+                    <!-- Шапка с грейдом и текстовым вердиктом -->
+                    <div class="p-3 p-md-4 rounded-4 border bg-light mb-4 d-flex flex-wrap align-items-center gap-3">
+                        <div class="grade-box ${getGradeColorClass(character.color)}">${escapeHtml(character.grade || 'N/A')}</div>
+                        <div class="flex-grow-1">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <h5 class="fw-bold mb-0">${escapeHtml(character.title || 'Характеристика')}</h5>
+                                ${profile.department ? `<span class="badge bg-white text-secondary border rounded-pill">${escapeHtml(profile.department)}</span>` : ''}
+                            </div>
+                            ${profile.position ? `<div class="text-muted small mb-1">${escapeHtml(profile.position)}</div>` : ''}
+                            <p class="mb-0 small">${escapeHtml(character.summary || 'Нет достаточных данных для автоматической характеристики.')}</p>
+                        </div>
+                    </div>
+
+                    <!-- 5 плиток ключевых метрик -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4 col-lg">
+                            <div class="p-3 border rounded-3 bg-white h-100">
+                                <small class="text-muted fw-bold d-block mb-1" style="font-size: 0.7rem;">СРЕДНИЙ БАЛЛ</small>
+                                <div class="fs-4 fw-bold" style="color: var(--geo-main);">
+                                    ${scores.period_avg_score !== null && scores.period_avg_score !== undefined ? Number(scores.period_avg_score).toFixed(2) : '—'}
+                                    <span class="fs-6 text-muted fw-normal">/ 10</span>
+                                </div>
+                                <div class="small text-muted mt-1" style="font-size: 0.74rem;">
+                                    Исходный: <strong>${scores.raw_avg_score ?? '—'}</strong><br>
+                                    Влияние коэф.: <strong class="${coefImpactColor}">${coefImpactStr}</strong><br>
+                                    За всё время: <strong>${scores.all_time_avg_score ?? '—'}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 col-lg">
+                            <div class="p-3 border rounded-3 bg-white h-100">
+                                <small class="text-muted fw-bold d-block mb-1" style="font-size: 0.7rem;">СДАНО В СРОК</small>
+                                <div class="fs-4 fw-bold text-success">${rates.on_time_rate !== null && rates.on_time_rate !== undefined ? Number(rates.on_time_rate).toFixed(1) + '%' : '—'}</div>
+                                <div class="small text-muted mt-1" style="font-size: 0.74rem;">
+                                    Вовремя: <strong>${counts.completed_on_time ?? 0}</strong> из <strong>${counts.completed_total ?? 0}</strong><br>
+                                    Завершено: <strong>${rates.completion_rate !== null && rates.completion_rate !== undefined ? Number(rates.completion_rate).toFixed(1) + '%' : '—'}</strong><br>
+                                    Вклад (баллы): <strong>${scores.weighted_points ?? 0}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 col-lg">
+                            <div class="p-3 border rounded-3 bg-white h-100">
+                                <small class="text-muted fw-bold d-block mb-1" style="font-size: 0.7rem;">ПРОСРОЧКИ И СРЫВЫ</small>
+                                <div class="fs-4 fw-bold text-danger">${(counts.completed_late || 0) + (counts.active_overdue || 0)}</div>
+                                <div class="small text-muted mt-1" style="font-size: 0.74rem;">
+                                    Сдано поздно: <strong>${counts.completed_late ?? 0}</strong><br>
+                                    Горят сейчас: <strong class="text-danger">${counts.active_overdue ?? 0}</strong><br>
+                                    Не принято: <strong>${counts.pending_not_accepted ?? 0}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg">
+                            <div class="p-3 border rounded-3 bg-white h-100">
+                                <small class="text-muted fw-bold d-block mb-1" style="font-size: 0.7rem;">КАЧЕСТВО</small>
+                                <div class="fs-4 fw-bold text-primary">${counts.excellent_count ?? 0} <span class="fs-6 fw-normal text-muted">отл.</span></div>
+                                <div class="small text-muted mt-1" style="font-size: 0.74rem;">
+                                    Хороших: <strong>${counts.good_count ?? 0}</strong><br>
+                                    Неудовл. (&lt;5): <strong class="text-danger">${counts.unsatisfactory_count ?? 0}</strong><br>
+                                    Доработок: <strong class="text-warning">${counts.total_revisions ?? 0}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg">
+                            <div class="p-3 border rounded-3 bg-white h-100">
+                                <small class="text-muted fw-bold d-block mb-1" style="font-size: 0.7rem;">ДИСЦИПЛИНА</small>
+                                <div class="fs-4 fw-bold">${rates.avg_reaction_hours !== null && rates.avg_reaction_hours !== undefined ? Number(rates.avg_reaction_hours).toFixed(1) + ' ч' : '—'}</div>
+                                <div class="small text-muted mt-1" style="font-size: 0.74rem;">
+                                    Ср. время принятия<br>
+                                    Ср. опоздание: <strong>${rates.avg_delay_hours !== null && rates.avg_delay_hours !== undefined ? Number(rates.avg_delay_hours).toFixed(1) + ' ч' : '—'}</strong><br>
+                                    Всего назначено: <strong>${counts.total_assigned ?? 0}</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${complexitySection}
+
+                    <!-- Таблица истории задач -->
+                    <div>
+                        <h6 class="fw-bold small text-uppercase text-muted mb-2"><i class="bi bi-list-check me-1"></i>История задач (${tasksList.length})</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Задача</th>
+                                        <th>Сложность</th>
+                                        <th>Дедлайн</th>
+                                        <th>Статус</th>
+                                        <th class="text-center">Возвраты</th>
+                                        <th>Итоговый балл</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${taskRows}</tbody>
+                            </table>
+                        </div>
+                    </div>`;
+            } catch (err) {
+                bodyEl.innerHTML = `<div class="alert alert-danger mb-0"><i class="bi bi-exclamation-triangle-fill me-2"></i>${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        function openEmployeeAnalyticsModal(userId, defaultMonth = '') {
+            if (!analyticsModal) return;
+            analyticsModal.show();
+            loadEmployeeAnalytics(userId, defaultMonth);
+        }
+
+        document.getElementById('empAnalyticsMonthInput').addEventListener('change', (e) => {
+            if (activeAnalyticsUserId) loadEmployeeAnalytics(activeAnalyticsUserId, e.target.value);
+        });
+        document.getElementById('btnEmpAnalyticsAllTime').addEventListener('click', () => {
+            if (activeAnalyticsUserId) loadEmployeeAnalytics(activeAnalyticsUserId, '');
+        });
+        document.getElementById('btnEmpAnalyticsExportExcel').addEventListener('click', () => {
+            if (!activeAnalyticsUserId) return;
+            const emp = timelineEmployeesMap[activeAnalyticsUserId] || { user_id: activeAnalyticsUserId };
+            const m = document.getElementById('empAnalyticsMonthInput').value || getCurrentMonthStr();
+            openWorkCardExportModal('single', emp, m);
+        });
+
+        // ==========================================================
+        // ВКЛАДКА 4: ОБЩИЙ РЕЙТИНГ ЛАБОРАТОРИИ (GET /api/analytics/lab)
+        // ==========================================================
+        async function loadLabAnalytics() {
+            const tbody = document.getElementById('labRatingTableBody');
+            const monthVal = document.getElementById('analyticsMonthInput').value;
+            const startVal = document.getElementById('analyticsStartInput').value;
+            const endVal = document.getElementById('analyticsEndInput').value;
+
+            const params = new URLSearchParams();
+            if (startVal && endVal) {
+                params.set('start_date', startVal);
+                params.set('end_date', endVal);
+            } else if (monthVal) {
+                params.set('month', monthVal);
+            }
+            const qs = params.toString() ? `?${params.toString()}` : '';
+
+            try {
+                const res = await fetch(`/api/analytics/lab${qs}`);
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') {
+                    throw new Error(data.message || 'Ошибка загрузки рейтинга');
+                }
+
+                const employees = Array.isArray(data.employees) ? data.employees : [];
+                const sum = data.lab_summary || {};
+                const subEl = document.getElementById('analyticsPeriodSubtitle');
+                if (subEl) {
+                    subEl.textContent = (data.period && data.period.start_date && data.period.end_date)
+                        ? `Период: ${data.period.start_date} — ${data.period.end_date}`
+                        : 'Сводные показатели за всё время';
+                }
+
+                // Сводка с защитными fallback-расчётами
+                const totalFallback = employees.reduce((acc, e) => acc + ((e.counts && e.counts.total_assigned) || 0), 0);
+                const compFallback = employees.reduce((acc, e) => acc + ((e.counts && e.counts.completed_total) || 0), 0);
+                const ovFallback = employees.reduce((acc, e) => acc + ((e.counts && ((e.counts.active_overdue || 0) + (e.counts.completed_late || 0))) || 0), 0);
+                const unsatFallback = employees.reduce((acc, e) => acc + ((e.counts && e.counts.unsatisfactory_count) || 0), 0);
+
+                const labAvg = sum.lab_avg_score ?? sum.avg_score ?? sum.average_score ?? sum.period_avg_score;
+                document.getElementById('labSumAvg').textContent = (labAvg !== null && labAvg !== undefined) ? Number(labAvg).toFixed(2) : '—';
+                document.getElementById('labSumTotal').textContent = sum.total_tasks ?? sum.total_assigned ?? sum.total_assignments ?? totalFallback;
+                document.getElementById('labSumCompleted').textContent = sum.completed_total ?? sum.completed ?? sum.completed_count ?? compFallback;
+                document.getElementById('labSumOverdue').textContent = sum.overdue_total ?? sum.active_overdue ?? sum.overdue_count ?? ovFallback;
+                document.getElementById('labSumUnsat').textContent = sum.unsatisfactory_count ?? sum.unsatisfactory ?? unsatFallback;
+
+                if (employees.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-muted">Нет данных по сотрудникам за выбранный период.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = employees.map((emp, idx) => {
+                    const p = emp.profile || emp;
+                    const uid = p.user_id || p.id;
+                    const ch = emp.character || { grade: 'N/A', title: '—', color: 'gray' };
+                    const sc = emp.scores || {};
+                    const cnt = emp.counts || {};
+                    const rt = emp.rates || {};
+
+                    timelineEmployeesMap[uid] = { ...(timelineEmployeesMap[uid] || {}), ...p, user_id: uid };
+
+                    const scoreVal = sc.period_avg_score ?? sc.all_time_avg_score ?? p.avg_score;
+                    const scoreStr = (scoreVal !== null && scoreVal !== undefined && Number(scoreVal) > 0) ? Number(scoreVal).toFixed(2) : '—';
+                    const rankBadge = idx === 0
+                        ? '<span class="badge bg-warning text-dark rounded-pill">1</span>'
+                        : (idx === 1 ? '<span class="badge bg-secondary rounded-pill">2</span>'
+                        : (idx === 2 ? '<span class="badge rounded-pill" style="background:#b45309;color:#fff;">3</span>'
+                        : `<span class="text-muted fw-bold">${idx + 1}</span>`));
+
+                    const lateTotal = (cnt.completed_late || 0) + (cnt.active_overdue || 0);
+
                     return `
                         <tr>
-                            <td class="text-muted">${idx + 1}</td>
+                            <td class="text-center">${rankBadge}</td>
                             <td>
-                                <div class="fw-bold">#${t.id} ${escapeHtml(t.title)}</div>
-                                ${t.reviewer_comment ? `<div class="text-muted small">Замечание: ${escapeHtml(t.reviewer_comment)}</div>` : ''}
+                                <div class="fw-bold">${escapeHtml(p.full_name || p.username)}</div>
+                                <div class="text-muted" style="font-size: 0.74rem;">
+                                    @${escapeHtml(p.username || '')}${p.department ? ` · ${escapeHtml(p.department)}` : ''}
+                                </div>
                             </td>
-                            <td class="text-center">×${diff}</td>
-                            <td class="small">${escapeHtml(t.deadline || '—')}</td>
-                            <td class="small">${escapeHtml(t.completed_at || t.submitted_at || '—')}</td>
-                            <td>${getStatusBadges(t)}</td>
-                            <td class="fw-bold text-nowrap">${escapeHtml(scoreStr)}</td>
+                            <td class="text-center">
+                                <div class="d-inline-flex align-items-center gap-2">
+                                    <span class="grade-box-sm ${getGradeColorClass(ch.color)}">${escapeHtml(ch.grade || 'N/A')}</span>
+                                    <span class="small text-muted d-none d-xl-inline">${escapeHtml(ch.title || '')}</span>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge ${getScorePillClass(scoreVal)} rounded-pill px-3 py-1 fw-bold">${scoreStr}</span>
+                                ${sc.raw_avg_score !== null && sc.raw_avg_score !== undefined ? `<div class="text-muted" style="font-size: 0.68rem;">база ${sc.raw_avg_score}</div>` : ''}
+                            </td>
+                            <td class="text-center fw-medium">
+                                ${rt.on_time_rate !== null && rt.on_time_rate !== undefined ? `${Number(rt.on_time_rate).toFixed(0)}%` : '—'}
+                            </td>
+                            <td class="text-center small">
+                                <span class="text-success fw-bold" title="Выполнено">${cnt.completed_total ?? 0}</span> /
+                                <span class="text-muted" title="Всего назначено">${cnt.total_assigned ?? 0}</span>
+                                ${lateTotal > 0 ? `<span class="badge bg-danger bg-opacity-10 text-danger ms-1" title="Просрочки">!${lateTotal}</span>` : ''}
+                                ${(cnt.total_revisions || 0) > 0 ? `<span class="badge bg-warning bg-opacity-25 text-dark ms-1" title="Доработки">↻${cnt.total_revisions}</span>` : ''}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 me-1 btn-rating-details" data-userid="${uid}">
+                                    <i class="bi bi-person-vcard me-1"></i>Подробнее
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 btn-rating-excel" data-userid="${uid}" title="Скачать Рабочую карту (.xlsx)">
+                                    <i class="bi bi-file-earmark-excel-fill"></i> Excel
+                                </button>
+                            </td>
                         </tr>`;
-                }).join('')
-                : `<tr><td colspan="7" class="text-center text-muted py-4">За выбранный период задач нет.</td></tr>`;
-
-            return `
-                <div class="mb-4 pb-3 border-bottom d-flex flex-wrap justify-content-between align-items-start gap-2">
-                    <div>
-                        <div class="text-uppercase text-muted fw-bold small">Индивидуальная рабочая карта сотрудника</div>
-                        <h4 class="fw-bold mb-1">${escapeHtml(emp.full_name || emp.username || 'Сотрудник')}</h4>
-                        <div class="text-muted small">@${escapeHtml(emp.username || '')} · Период: <strong>${escapeHtml(periodLabel)}</strong></div>
-                    </div>
-                    <div class="text-end small text-muted">
-                        Дата формирования: <strong>${new Date().toLocaleDateString('ru-RU')}</strong>
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-4 text-center">
-                    <div class="col-6 col-md-3">
-                        <div class="p-3 border rounded-3 bg-light">
-                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">СРЕДНИЙ БАЛЛ (KPI)</small>
-                            <span class="fs-4 fw-bold" style="color: var(--geo-main);">${avgDisplay}</span>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="p-3 border rounded-3 bg-light">
-                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">ВОВРЕМЯ / ВСЕГО</small>
-                            <span class="fs-4 fw-bold text-success">${st.completed_on_time || 0}</span>
-                            <span class="text-muted fw-bold"> / ${st.total_tasks || tasks.length}</span>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="p-3 border rounded-3 bg-light">
-                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">ПРОСРОЧКИ / ДОРАБОТКИ</small>
-                            <span class="fs-4 fw-bold text-danger">${lateTotal}</span>
-                            <span class="text-muted fw-bold"> / ${st.revisions_count || 0}</span>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="p-3 border rounded-3 bg-light">
-                            <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">НАДЁЖНОСТЬ СРОКОВ</small>
-                            <span class="fs-4 fw-bold">${relDisplay}</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th style="width: 36px;">№</th>
-                                <th>Задача</th>
-                                <th class="text-center" style="width: 85px;">Сложн.</th>
-                                <th style="width: 130px;">Дедлайн</th>
-                                <th style="width: 130px;">Сдана</th>
-                                <th style="width: 165px;">Статус</th>
-                                <th style="width: 140px;">Итог / Балл</th>
-                            </tr>
-                        </thead>
-                        <tbody>${rowsHtml}</tbody>
-                    </table>
-                </div>`;
+                }).join('');
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i>${escapeHtml(err.message)}</td></tr>`;
+            }
         }
 
-        async function openWorkCardModal(userId) {
-            if (!workCardModal) return;
-            const bodyEl = document.getElementById('workCardModalBody');
-            const subEl = document.getElementById('workCardModalSubtitle');
-            const empCache = timelineEmployeesMap[userId];
-            const periodLabel = (currentTimelinePeriod && currentTimelinePeriod.start_date)
-                ? `${currentTimelinePeriod.start_date} — ${currentTimelinePeriod.end_date}`
-                : 'Текущий период';
-
-            subEl.textContent = `${empCache ? (empCache.full_name || empCache.username) : 'ID ' + userId} · ${periodLabel}`;
-            bodyEl.innerHTML = `<div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Формирование рабочей карты...</div>`;
-            workCardModal.show();
-
-            const monthVal = document.getElementById('timelineMonthInput').value;
-            const qs = monthVal ? `?month=${encodeURIComponent(monthVal)}` : '';
-
-            // Сначала пробуем серверный эндпоинт; если он ещё не готов — строим из загруженных задач
-            try {
-                const res = await fetch(`/api/tasks/work_card/${userId}${qs}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data.status === 'success') {
-                        bodyEl.innerHTML = renderWorkCardHtml({
-                            employee: data.employee || empCache || {},
-                            stats: data.stats || (empCache ? empCache.resolvedStats : {}),
-                            tasks: data.tasks || [],
-                            period_label: data.period_label || periodLabel
-                        });
-                        return;
-                    }
-                }
-            } catch (e) {
-                // Идём в локальный fallback ниже
+        // Делегирование кликов на Таймлайне
+        timelineContainer.addEventListener('click', (e) => {
+            const excelBtn = e.target.closest('.btn-open-excel');
+            if (excelBtn) {
+                e.stopPropagation();
+                const uid = Number(excelBtn.dataset.userid);
+                openWorkCardExportModal('single', timelineEmployeesMap[uid] || { user_id: uid }, document.getElementById('timelineMonthInput').value);
+                return;
             }
 
-            // Fallback из allLabTasks + данных таймлайна
-            const userTasks = [];
-            allLabTasks.forEach(t => {
-                if (Array.isArray(t.assignees) && t.assignees.length > 0) {
-                    const match = t.assignees.find(a => Number(a.user_id) === Number(userId));
-                    if (match) {
-                        userTasks.push({
-                            ...t,
-                            status: match.status,
-                            visual_status: match.visual_status,
-                            is_overdue: match.is_overdue,
-                            is_revision: match.is_revision,
-                            score: match.score,
-                            raw_score: match.raw_score,
-                            final_score: match.final_score,
-                            reviewer_comment: match.reviewer_comment,
-                            submitted_at: match.submitted_at,
-                            completed_at: match.completed_at
-                        });
-                    }
-                } else if (Number(t.assignee_id) === Number(userId)) {
-                    userTasks.push(t);
-                }
-            });
-
-            bodyEl.innerHTML = renderWorkCardHtml({
-                employee: empCache || { username: `user_${userId}` },
-                stats: empCache ? empCache.resolvedStats : {},
-                tasks: userTasks,
-                period_label: periodLabel
-            });
-        }
-
-        // Печать / сохранение Рабочей карты в PDF
-        const btnPrintWorkCard = document.getElementById('btnPrintWorkCard');
-        if (btnPrintWorkCard) {
-            btnPrintWorkCard.addEventListener('click', () => {
-                const bodyEl = document.getElementById('workCardModalBody');
-                const printArea = document.getElementById('workCardPrintArea');
-                if (!bodyEl || !printArea) return;
-                printArea.innerHTML = bodyEl.innerHTML;
-                window.print();
-            });
-        }
-
-        // Клик по кнопке Рабочей карты или по полоске задачи на Таймлайне
-        timelineContainer.addEventListener('click', (e) => {
-            const cardBtn = e.target.closest('.btn-open-work-card');
-            if (cardBtn) {
+            const analyticsBtn = e.target.closest('.btn-open-analytics');
+            if (analyticsBtn) {
                 e.stopPropagation();
-                openWorkCardModal(Number(cardBtn.dataset.userid));
+                openEmployeeAnalyticsModal(Number(analyticsBtn.dataset.userid), document.getElementById('timelineMonthInput').value);
                 return;
             }
 
@@ -2326,33 +3011,95 @@
             }
         });
 
-        // Кнопки быстрой горизонтальной прокрутки Ганта
-        const btnScrollLeft = document.getElementById('btnTimelineScrollLeft');
-        const btnScrollRight = document.getElementById('btnTimelineScrollRight');
-        const btnScrollToday = document.getElementById('btnTimelineScrollToday');
+        // Делегирование кликов в таблице Рейтинга
+        document.getElementById('labRatingTableBody').addEventListener('click', (e) => {
+            const detBtn = e.target.closest('.btn-rating-details');
+            if (detBtn) {
+                openEmployeeAnalyticsModal(Number(detBtn.dataset.userid), document.getElementById('analyticsMonthInput').value);
+                return;
+            }
+            const xlsBtn = e.target.closest('.btn-rating-excel');
+            if (xlsBtn) {
+                const uid = Number(xlsBtn.dataset.userid);
+                openWorkCardExportModal('single', timelineEmployeesMap[uid] || { user_id: uid }, document.getElementById('analyticsMonthInput').value);
+            }
+        });
 
-        if (btnScrollLeft) {
-            btnScrollLeft.addEventListener('click', () => {
-                const w = timelineContainer.querySelector('.timeline-scroll-wrapper');
-                if (w) w.scrollBy({ left: -320, behavior: 'smooth' });
+        // Кнопки масштаба Ганта (1 мес / 3 мес / Полгода)
+        document.getElementById('timelineScaleGroup').addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-before]');
+            if (!btn) return;
+            document.querySelectorAll('#timelineScaleGroup button').forEach(b => {
+                b.classList.remove('btn-primary', 'active');
+                b.classList.add('btn-outline-primary');
             });
-        }
-        if (btnScrollRight) {
-            btnScrollRight.addEventListener('click', () => {
-                const w = timelineContainer.querySelector('.timeline-scroll-wrapper');
-                if (w) w.scrollBy({ left: 320, behavior: 'smooth' });
-            });
-        }
-        if (btnScrollToday) {
-            btnScrollToday.addEventListener('click', scrollTimelineToToday);
+            btn.classList.remove('btn-outline-primary');
+            btn.classList.add('btn-primary', 'active');
+
+            timelineScale = { before: Number(btn.dataset.before), after: Number(btn.dataset.after) };
+            document.getElementById('timelineStartInput').value = '';
+            document.getElementById('timelineEndInput').value = '';
+            loadTimeline();
+        });
+
+        // Стрелки сдвига месяца влево / вправо на Ганте
+        document.getElementById('btnTimelinePrevMonth').addEventListener('click', () => {
+            const inp = document.getElementById('timelineMonthInput');
+            inp.value = shiftMonthStr(inp.value, -1);
+            document.getElementById('timelineStartInput').value = '';
+            document.getElementById('timelineEndInput').value = '';
+            loadTimeline();
+        });
+        document.getElementById('btnTimelineNextMonth').addEventListener('click', () => {
+            const inp = document.getElementById('timelineMonthInput');
+            inp.value = shiftMonthStr(inp.value, 1);
+            document.getElementById('timelineStartInput').value = '';
+            document.getElementById('timelineEndInput').value = '';
+            loadTimeline();
+        });
+
+        // Кнопки быстрой прокрутки области Ганта
+        document.getElementById('btnTimelineScrollLeft').addEventListener('click', () => {
+            const w = timelineContainer.querySelector('.timeline-scroll-wrapper');
+            if (w) w.scrollBy({ left: -340, behavior: 'smooth' });
+        });
+        document.getElementById('btnTimelineScrollRight').addEventListener('click', () => {
+            const w = timelineContainer.querySelector('.timeline-scroll-wrapper');
+            if (w) w.scrollBy({ left: 340, behavior: 'smooth' });
+        });
+        document.getElementById('btnTimelineScrollToday').addEventListener('click', () => scrollTimelineToToday(false));
+
+        // Переход на Рейтинг и массовый ZIP из шапки Ганта и Аналитики
+        document.getElementById('btnTimelineGoRating').addEventListener('click', () => {
+            const tabBtn = document.getElementById('analytics-tab-btn');
+            if (tabBtn) new bootstrap.Tab(tabBtn).show();
+        });
+        document.getElementById('btnTimelineExportAllZip').addEventListener('click', () => {
+            openWorkCardExportModal('all', null, document.getElementById('timelineMonthInput').value);
+        });
+        document.getElementById('btnAnalyticsExportAllZip').addEventListener('click', () => {
+            openWorkCardExportModal('all', null, document.getElementById('analyticsMonthInput').value || getCurrentMonthStr());
+        });
+
+        // Автопрокрутка Ганта при показе вкладки (пока скрыта, clientWidth == 0)
+        const timelineTabBtnEl = document.getElementById('timeline-tab-btn');
+        if (timelineTabBtnEl) {
+            timelineTabBtnEl.addEventListener('shown.bs.tab', () => scrollTimelineToToday(true));
         }
 
-        // Обработчики фильтров доски руководителя
+        // Обновление рейтинга при показе вкладки «Аналитика»
+        const analyticsTabBtnEl = document.getElementById('analytics-tab-btn');
+        if (analyticsTabBtnEl) {
+            analyticsTabBtnEl.addEventListener('shown.bs.tab', loadLabAnalytics);
+        }
+
+        // Обработчики фильтров доски CRM
         document.getElementById('btnApplyFilters').addEventListener('click', loadAllTasks);
         document.getElementById('crmRefreshBtn').addEventListener('click', loadAllTasks);
         document.getElementById('btnResetFilters').addEventListener('click', () => {
             document.getElementById('filterAssignee').value = '';
             document.getElementById('filterStatus').value = '';
+            document.getElementById('filterCategory').value = '';
             document.getElementById('filterMonth').value = '';
             loadAllTasks();
         });
@@ -2361,28 +3108,54 @@
         document.getElementById('btnApplyTimeline').addEventListener('click', loadTimeline);
         document.getElementById('timelineRefreshBtn').addEventListener('click', loadTimeline);
         document.getElementById('btnResetTimeline').addEventListener('click', () => {
-            document.getElementById('timelineMonthInput').value = '';
+            document.getElementById('timelineMonthInput').value = getCurrentMonthStr();
             document.getElementById('timelineStartInput').value = '';
             document.getElementById('timelineEndInput').value = '';
+            timelineScale = { before: 1, after: 1 };
+            document.querySelectorAll('#timelineScaleGroup button').forEach(b => {
+                const isThree = b.dataset.before === '1' && b.dataset.after === '1';
+                b.classList.toggle('btn-primary', isThree);
+                b.classList.toggle('active', isThree);
+                b.classList.toggle('btn-outline-primary', !isThree);
+            });
             loadTimeline();
         });
 
         document.getElementById('timelineMonthInput').addEventListener('change', () => {
             document.getElementById('timelineStartInput').value = '';
             document.getElementById('timelineEndInput').value = '';
+            loadTimeline();
         });
 
+        // Обработчики фильтров Аналитики
+        document.getElementById('btnApplyAnalytics').addEventListener('click', loadLabAnalytics);
+        document.getElementById('btnAnalyticsRefresh').addEventListener('click', loadLabAnalytics);
+        document.getElementById('btnResetAnalytics').addEventListener('click', () => {
+            document.getElementById('analyticsMonthInput').value = '';
+            document.getElementById('analyticsStartInput').value = '';
+            document.getElementById('analyticsEndInput').value = '';
+            loadLabAnalytics();
+        });
+        document.getElementById('analyticsMonthInput').addEventListener('change', () => {
+            document.getElementById('analyticsStartInput').value = '';
+            document.getElementById('analyticsEndInput').value = '';
+        });
+
+        // Автоматическое открытие вкладки по хэшу (#crm, #timeline, #analytics)
         if (window.location.hash === '#crm') {
-            const crmTabBtn = document.getElementById('crm-tab-btn');
-            if (crmTabBtn) new bootstrap.Tab(crmTabBtn).show();
+            new bootstrap.Tab(document.getElementById('crm-tab-btn')).show();
         } else if (window.location.hash === '#timeline') {
-            const timelineTabBtn = document.getElementById('timeline-tab-btn');
-            if (timelineTabBtn) new bootstrap.Tab(timelineTabBtn).show();
+            new bootstrap.Tab(document.getElementById('timeline-tab-btn')).show();
+        } else if (window.location.hash === '#analytics') {
+            new bootstrap.Tab(document.getElementById('analytics-tab-btn')).show();
         }
 
+        // Первичная инициализация
+        document.getElementById('timelineMonthInput').value = getCurrentMonthStr();
         loadWorkers();
         loadAllTasks();
         loadTimeline();
+        loadLabAnalytics();
     });
     </script>
 
@@ -2415,7 +3188,7 @@
                     element: '#step-admin-form', 
                     popover: {
                         title: 'Создание пользователей',
-                        description: 'Укажите логин, ФИО сотрудника, пароль, выберите роль (Админ, Работник или Инвестор) и задайте срок действия аккаунта.',
+                        description: 'Укажите логин, ФИО, должность, отдел и базовую надбавку (для Excel-карт), выберите роль и срок действия аккаунта.',
                         side: "bottom", align: 'start'
                     }
                 },
@@ -2431,7 +3204,7 @@
                     element: '#crm-tab-btn',
                     popover: {
                         title: 'Модуль CRM (Задачи)',
-                        description: 'Назначайте задачи геологам и лаборантам, проверяйте отчеты, возвращайте на доработку с комментарием и выставляйте оценки KPI.',
+                        description: 'Назначайте задачи с коэффициентом сложности, проверяйте отчеты, возвращайте на доработку и выставляйте оценки KPI.',
                         side: "bottom", align: 'start'
                     }
                 },
@@ -2439,7 +3212,15 @@
                     element: '#timeline-tab-btn',
                     popover: {
                         title: 'Таймлайн (Диаграмма Ганта)',
-                        description: 'Наглядная сетка загрузки сотрудников по дням месяца с автоматическим распределением пересекающихся задач по дорожкам.',
+                        description: 'Многомесячная сетка загрузки сотрудников с горизонтальной прокруткой, средними баллами и быстрой выгрузкой Excel-карт.',
+                        side: "bottom", align: 'start'
+                    }
+                },
+                {
+                    element: '#analytics-tab-btn',
+                    popover: {
+                        title: 'Аналитика и рейтинг',
+                        description: 'Общий рейтинг лаборатории, подробные характеристики сотрудников с грейдами A–D и массовая выгрузка рабочих карт в ZIP.',
                         side: "bottom", align: 'start'
                     }
                 }
