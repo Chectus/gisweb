@@ -901,7 +901,7 @@
                     const tasksRows = tList.length > 0
                         ? tList.map(t => `
                             <tr>
-                                <td class="fw-medium">#${t.id || ''} ${escapeHtml(t.title)}</td>
+                                <td class="fw-medium">#${t.id || t.task_id || ''} ${escapeHtml(t.title)}</td>
                                 <td>${getComplexityBadge(t.complexity, t.complexity_label)}</td>
                                 <td class="small text-nowrap">${escapeHtml(t.deadline || '—')}</td>
                                 <td>${getStatusBadges(t)}</td>

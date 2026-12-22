@@ -1686,7 +1686,7 @@
             if (task.is_group_task && assignees.length >= 2) {
                 const allOverdue = assignees.every(a => a.is_overdue);
                 const struggling = assignees.filter(a =>
-                    a.is_overdue || a.is_revision || (a.revision_count && a.revision_count > 0) || resolveVisualStatus(a) === 'overdue'
+                    a.status !== 'completed' && (a.is_overdue || a.is_revision || resolveVisualStatus(a) === 'overdue')
                 ).length;
                 if (allOverdue || (struggling / assignees.length) >= 0.75) {
                     return 'Все или большинство исполнителей не укладываются в срок либо возвращены на доработку. Рекомендуется проверить ясность ТЗ, реалистичность дедлайна или декомпозировать задачу.';
@@ -1913,9 +1913,7 @@
                                 : '';
 
                             const fileBtn = a.has_attachment
-                                ? `<a href="${escapeHtml(a.attachment_url)}" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 ms-2" style="font-size: 0.72rem;" target="_blank">
-                                       <i class="bi bi-paperclip me-1"></i>${escapeHtml(a.attachment_name || 'Скачать файл')}
-                                   </a>`
+                                ? `<div class="mt-2"><a href="${escapeHtml(a.attachment_url)}" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3 d-inline-flex align-items-center" style="font-size: 0.75rem;" target="_blank"><i class="bi bi-paperclip me-1"></i>${escapeHtml(a.attachment_name || 'Скачать файл')}</a></div>`
                                 : '';
 
                             const commentHtml = (a.is_revision || (a.reviewer_comment && a.reviewer_comment.trim() !== ''))
@@ -1951,7 +1949,8 @@
                                         <div class="d-flex flex-wrap align-items-center gap-1">${getStatusBadges(a)} ${aScorePill}</div>
                                     </div>
                                     ${(a.employee_report || a.has_attachment) ? `
-                                        <div class="small mt-1" style="white-space: pre-wrap;">${escapeHtml(a.employee_report || 'Файл без текстового комментария')}${fileBtn}</div>
+                                        <div class="small mt-1" style="white-space: pre-wrap;">${escapeHtml(a.employee_report || 'Файл без текстового комментария')}</div>
+                                        ${fileBtn}
                                     ` : ''}
                                     ${commentHtml}
                                     ${individualBtns}
@@ -2732,7 +2731,7 @@
                         const scStr = formatScoreDisplay(t) || '—';
                         return `
                             <tr>
-                                <td class="fw-medium">#${t.id || ''} ${escapeHtml(t.title)}</td>
+                                <td class="fw-medium">#${t.id || t.task_id || ''} ${escapeHtml(t.title)}</td>
                                 <td>${getComplexityBadge(t.complexity, t.complexity_label)}</td>
                                 <td class="small text-nowrap">${escapeHtml(t.deadline || '—')}</td>
                                 <td>${getStatusBadges(t)}</td>
@@ -2955,7 +2954,7 @@
                                 ${sc.raw_avg_score !== null && sc.raw_avg_score !== undefined ? `<div class="text-muted" style="font-size: 0.68rem;">база ${sc.raw_avg_score}</div>` : ''}
                             </td>
                             <td class="text-center fw-medium">
-                                ${rt.on_time_rate !== null && rt.on_time_rate !== undefined ? `${Number(rt.on_time_rate).toFixed(0)}%` : '—'}
+                                ${(cnt.completed_total > 0 || cnt.active_overdue > 0) && rt.on_time_rate !== null && rt.on_time_rate !== undefined ? `${Number(rt.on_time_rate).toFixed(0)}%` : '—'}
                             </td>
                             <td class="text-center small">
                                 <span class="text-success fw-bold" title="Выполнено">${cnt.completed_total ?? 0}</span> /
