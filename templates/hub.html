@@ -1,7 +1,7 @@
 <!-- 
   Файл: hub.html
   Описание: Главная страница (хаб) портала. 
-  Обеспечивает маршрутизацию пользователя к основным рабочим модулям системы (Интерактивная карта, Документация, Личный кабинет / CRM, Панель администратора) после успешной авторизации.
+  Обеспечивает быстрый переход к основным разделам системы (Интерактивная карта, Документация, Личный кабинет и Панель администратора) после авторизации.
 -->
 <!DOCTYPE html>
 <html lang="ru">
@@ -16,10 +16,78 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 
-    <!-- Дополнительные стили оформления хаба -->
+    <!-- Компактные стили хаба (один экран на ПК + аккуратная шапка на мобильных) -->
     <style>
+        body.hub-page {
+            overflow-x: hidden;
+        }
+
+        .hub-navbar {
+            padding-top: 0.55rem;
+            padding-bottom: 0.55rem;
+        }
+
+        .hub-navbar .container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: nowrap;
+            gap: 0.75rem;
+        }
+
+        .hub-navbar .navbar-brand {
+            position: static !important;
+            left: auto !important;
+            transform: none !important;
+            margin: 0 !important;
+            white-space: normal !important;
+            min-width: 0;
+        }
+
+        .hub-logo-img {
+            height: 50px;
+            width: 50px;
+            flex-shrink: 0;
+        }
+
+        .hub-logo-divider {
+            border-color: #d97706 !important;
+            min-height: 40px;
+        }
+
+        .hub-profile-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.35rem 0.75rem;
+            border-radius: 10px;
+            background-color: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #ffffff;
+            text-decoration: none;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .hub-profile-pill:hover {
+            background-color: rgba(255, 255, 255, 0.18);
+            border-color: rgba(255, 255, 255, 0.3);
+            color: #ffffff;
+        }
+
+        .hub-user-name {
+            font-size: 0.875rem;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 220px;
+        }
+
         .hero-section {
-            padding: 3.75rem 0 5rem 0;
+            padding: 1.65rem 0 3.4rem 0;
+            margin-bottom: -2.15rem;
             position: relative;
             overflow: hidden;
         }
@@ -27,60 +95,49 @@
         .hero-badge {
             display: inline-flex;
             align-items: center;
-            gap: 0.5rem;
-            padding: 0.4rem 1rem;
+            gap: 0.45rem;
+            padding: 0.3rem 0.85rem;
             border-radius: 50rem;
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.16);
             color: #e2e8f0;
-            font-size: 0.75rem;
+            font-size: 0.72rem;
             font-weight: 600;
-            letter-spacing: 0.06em;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
             backdrop-filter: blur(6px);
         }
 
         .hero-badge-dot {
-            width: 8px;
-            height: 8px;
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
             background-color: #f59e0b;
             box-shadow: 0 0 8px #f59e0b;
+            flex-shrink: 0;
         }
 
-        .hero-Capabilities {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 0.65rem;
-            margin-top: 1.75rem;
+        .hero-title {
+            font-size: clamp(1.65rem, 3vw, 2.45rem);
+            line-height: 1.18;
         }
 
-        .hero-cap-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-            padding: 0.35rem 0.85rem;
-            border-radius: 8px;
-            background: rgba(15, 23, 42, 0.4);
-            border: 1px solid rgba(255, 255, 255, 0.12);
+        .hero-subtitle {
+            max-width: 680px;
             color: #cbd5e1;
-            font-size: 0.8rem;
-            font-weight: 500;
+            font-size: 0.98rem;
+            line-height: 1.48;
         }
 
-        .hero-cap-pill i {
-            color: var(--geo-accent);
-        }
-
-        /* Улучшенные карточки модулей */
+        /* Компактные карточки разделов */
         .service-card {
             border-radius: 16px;
             border: 1px solid rgba(27, 87, 140, 0.12);
-            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.06);
-            transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+            transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
             position: relative;
             overflow: hidden;
+            padding: 1.35rem 1.4rem;
         }
 
         .service-card::before {
@@ -92,7 +149,7 @@
             height: 4px;
             background: var(--geo-main);
             opacity: 0.85;
-            transition: opacity 0.25s ease;
+            transition: opacity 0.22s ease;
         }
 
         .service-card.card-admin::before {
@@ -104,64 +161,39 @@
         }
 
         .service-card:hover {
-            transform: translateY(-6px);
-            box-shadow: 0 18px 35px rgba(21, 50, 77, 0.14);
+            transform: translateY(-4px);
+            box-shadow: 0 16px 30px rgba(21, 50, 77, 0.13);
+        }
+
+        .card-header-row {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            margin-bottom: 0.85rem;
         }
 
         .card-icon-wrapper {
-            width: 52px;
-            height: 52px;
+            width: 46px;
+            height: 46px;
+            min-width: 46px;
             border-radius: 12px;
-            font-size: 1.45rem;
+            font-size: 1.3rem;
             margin-bottom: 0;
         }
 
-        .module-tag {
-            font-size: 0.68rem;
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            color: var(--geo-text-muted);
-            background-color: var(--geo-light);
-            padding: 0.3rem 0.65rem;
-            border-radius: 6px;
-        }
-
-        .module-feature-list {
-            list-style: none;
-            padding: 0.85rem 1rem;
-            margin: 0 0 1.25rem 0;
-            background-color: var(--geo-bg);
-            border: 1px solid var(--geo-border);
-            border-radius: 10px;
-            font-size: 0.8rem;
-            color: var(--geo-text-muted);
-        }
-
-        .module-feature-list li {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            margin-bottom: 0.4rem;
-        }
-
-        .module-feature-list li:last-child {
-            margin-bottom: 0;
-        }
-
-        .module-feature-list li i {
-            color: var(--geo-main);
-            font-size: 0.85rem;
-            flex-shrink: 0;
+        .card-desc {
+            font-size: 0.88rem;
+            line-height: 1.5;
+            margin-bottom: 1.15rem;
         }
 
         .btn-sub-action {
             background-color: var(--geo-light);
             color: var(--geo-dark);
             border: 1px solid var(--geo-border);
-            font-size: 0.8rem;
+            font-size: 0.82rem;
             font-weight: 600;
-            padding: 0.45rem 0.75rem;
+            padding: 0.42rem 0.75rem;
             border-radius: 8px;
             transition: all 0.2s ease;
             text-decoration: none;
@@ -177,20 +209,10 @@
             border-color: var(--geo-main);
         }
 
-        /* Поддержка темной темы для новых элементов */
-        body.dark-theme .module-tag {
-            background-color: var(--geo-light);
-            color: var(--geo-text-muted);
-        }
-
-        body.dark-theme .module-feature-list {
-            background-color: rgba(15, 23, 42, 0.55);
-            border-color: var(--geo-border);
-            color: var(--geo-text-muted);
-        }
-
-        body.dark-theme .module-feature-list li i {
-            color: #38bdf8;
+        .hub-footer {
+            margin-top: 2rem;
+            padding-top: 1rem;
+            padding-bottom: 1.25rem;
         }
 
         body.dark-theme .btn-sub-action {
@@ -202,6 +224,42 @@
         body.dark-theme .btn-sub-action:hover {
             background-color: var(--geo-main);
             color: #ffffff;
+        }
+
+        /* Адаптация шапки и отступов для мобильных экранов */
+        @media (max-width: 768px) {
+            .hub-navbar {
+                padding-top: 0.5rem;
+                padding-bottom: 0.5rem;
+            }
+
+            .hub-navbar .container {
+                gap: 0.5rem;
+            }
+
+            .hub-logo-img {
+                height: 38px;
+                width: 38px;
+            }
+
+            .hub-profile-pill {
+                padding: 0.3rem 0.55rem;
+                gap: 0.35rem;
+            }
+
+            .hub-user-name {
+                font-size: 0.8rem;
+                max-width: 110px;
+            }
+
+            .hero-section {
+                padding: 1.25rem 0 2.75rem 0;
+                margin-bottom: -1.75rem;
+            }
+
+            .hero-subtitle {
+                font-size: 0.9rem;
+            }
         }
     </style>
 </head>
@@ -221,42 +279,41 @@
     {% set is_worker_role = (user.role_name == 'worker' or (user.can_receive and not user.is_admin)) if (user is defined and user) else (current_role == 'worker') %}
 
     <!-- Навигационная панель -->
-    <nav class="navbar navbar-expand-lg navbar-custom py-3">
+    <nav class="navbar navbar-expand-lg navbar-custom hub-navbar">
         <div class="container">
             
-            <!-- Логотип и заголовок -->
-            <a class="navbar-brand d-flex align-items-center text-decoration-none" href="/hub">
-                <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="Лого" style="height: 75px; width: 75px;" class="me-3">
-                <div class="border-start border-2 h-100 me-3" style="border-color: #d97706 !important; min-height: 60px;"></div>
-                <div class="d-flex flex-column justify-content-center text-white">
-                    <span class="text-uppercase fw-bold" style="font-size: 0.85rem; letter-spacing: 0.5px; opacity: 0.9;">Веб-гис портал</span>
-                    <span class="fw-bold" style="font-size: 1.3rem; line-height: 1.1;">Недра Забайкальского края</span>
+            <!-- Логотип и заголовок (на мобилке остаётся только эмблема, чтобы не налезать на профиль) -->
+            <a class="navbar-brand d-flex align-items-center text-decoration-none py-0" href="/hub">
+                <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="Лого" class="hub-logo-img me-md-3">
+                <div class="d-none d-md-block border-start border-2 me-3 hub-logo-divider"></div>
+                <div class="d-none d-md-flex flex-column justify-content-center text-white">
+                    <span class="text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px; opacity: 0.85;">Веб-ГИС портал</span>
+                    <span class="fw-bold" style="font-size: 1.12rem; line-height: 1.15;">Недра Забайкальского края</span>
                 </div>
             </a>
             
-            <div class="d-flex align-items-center ms-auto">
-                <!-- Кнопка переключения темы -->
-                <button id="theme-toggle" class="btn btn-outline-light border-0 me-2" title="Переключить тему">
+            <!-- Правая панель: тема, профиль (кликабельный на всех экранах) и выход -->
+            <div class="d-flex align-items-center gap-2 ms-auto" style="min-width: 0;">
+                <button id="theme-toggle" class="btn btn-outline-light btn-sm border-0 px-2" title="Переключить тему">
                     <i class="bi bi-moon-stars-fill" id="theme-icon"></i>
                 </button>
                 
-                <!-- Блок профиля пользователя и управления сессией -->
-                <div class="d-flex align-items-center">
-                    <a href="/profile" class="d-flex align-items-center rounded px-3 py-1 me-3 text-decoration-none" style="background-color: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); transition: background-color 0.2s;" onmouseover="this.style.backgroundColor='rgba(255,255,255,0.15)'" onmouseout="this.style.backgroundColor='rgba(255,255,255,0.05)'" title="Перейти в личный кабинет">
-                        <i class="bi bi-person-badge text-white opacity-75 me-2"></i>
-                        <span class="text-white fw-medium">{{ display_name }}</span>
-                        {% if current_role == 'admin' %}
-                            <span class="badge bg-danger ms-2 rounded-pill" style="font-size: 0.65rem;">Админ</span>
-                        {% elif current_role == 'worker' %}
-                            <span class="badge bg-success ms-2 rounded-pill" style="font-size: 0.65rem;">Работник</span>
-                        {% else %}
-                            <span class="badge bg-primary ms-2 rounded-pill" style="font-size: 0.65rem;">Инвестор</span>
-                        {% endif %}
-                    </a>
-                    <a href="/logout" class="btn btn-outline-danger btn-sm px-3 fw-medium">
-                        <i class="bi bi-door-closed me-1"></i> Выход
-                    </a>
-                </div>
+                <a href="/profile" class="hub-profile-pill" title="Перейти в личный кабинет">
+                    <i class="bi bi-person-badge opacity-75 flex-shrink-0"></i>
+                    <span class="hub-user-name">{{ display_name }}</span>
+                    {% if current_role == 'admin' %}
+                        <span class="badge bg-danger rounded-pill flex-shrink-0" style="font-size: 0.65rem;">Админ</span>
+                    {% elif current_role == 'worker' %}
+                        <span class="badge bg-success rounded-pill flex-shrink-0" style="font-size: 0.65rem;">Работник</span>
+                    {% else %}
+                        <span class="badge bg-primary rounded-pill flex-shrink-0" style="font-size: 0.65rem;">Инвестор</span>
+                    {% endif %}
+                </a>
+
+                <a href="/logout" class="btn btn-outline-danger btn-sm px-2 px-sm-3 fw-medium flex-shrink-0" title="Выйти из аккаунта">
+                    <i class="bi bi-door-closed"></i>
+                    <span class="d-none d-sm-inline ms-1">Выход</span>
+                </a>
             </div>
             
         </div>
@@ -265,47 +322,33 @@
     <!-- Приветственный информационный блок -->
     <div class="hero-section">
         <div class="container text-center position-relative" style="z-index: 2;">
-            <div class="hero-badge mb-3">
+            <div class="hero-badge mb-2">
                 <span class="hero-badge-dot"></span>
-                <span>Цифровая геоинформационная платформа • ЗабГУ & ИГЕМ РАН</span>
+                <span>Цифровая геоинформационная платформа • ЗабГУ и ИГЕМ РАН</span>
             </div>
-            <h1 class="display-5 fw-bold mb-3">Веб-ГИС «Недра Забайкальского края»</h1>
-            <p class="lead mx-auto mb-0" style="max-width: 720px; color: #cbd5e1; font-size: 1.1rem;">
-                Единая среда пространственных данных о геологическом строении и минерально-сырьевых ресурсах региона с интеграцией результатов прогнозно-поискового моделирования на базе искусственного интеллекта.
+            <h1 class="hero-title fw-bold mb-2">Веб-ГИС «Недра Забайкальского края»</h1>
+            <p class="hero-subtitle mx-auto mb-0">
+                Единая среда пространственных данных о геологическом строении и минерально-сырьевых ресурсах региона с картами прогноза полезных ископаемых.
             </p>
-
-            <!-- Краткие индикаторы ключевых подсистем -->
-            <div class="hero-Capabilities">
-                <span class="hero-cap-pill"><i class="bi bi-globe-americas"></i> Многослойная картография</span>
-                <span class="hero-cap-pill"><i class="bi bi-cpu-fill"></i> ИИ-прогнозы оруденения</span>
-                <span class="hero-cap-pill"><i class="bi bi-file-earmark-pdf-fill"></i> Выгрузка PDF-паспортов</span>
-                <span class="hero-cap-pill"><i class="bi bi-shield-check"></i> Защищенные дата-румы</span>
-            </div>
         </div>
     </div>
 
-    <!-- Модульная сетка навигации -->
+    <!-- Сетка разделов портала -->
     <div class="container position-relative" style="z-index: 10;">
         <div class="row g-4 justify-content-center">
             
-            <!-- Модуль 1: Интерактивная карта -->
+            <!-- Карточка 1: Интерактивная карта -->
             <div class="col-md-4">
-                <div class="card service-card p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="card service-card">
+                    <div class="card-header-row">
                         <div class="card-icon-wrapper">
                             <i class="bi bi-layers-fill"></i>
                         </div>
-                        <span class="module-tag">Модуль 01 • ГИС</span>
+                        <h5 class="card-title fw-bold text-dark mb-0">Интерактивная карта</h5>
                     </div>
-                    <h5 class="card-title fw-bold text-dark mb-2">Интерактивная карта</h5>
-                    <p class="card-text text-muted mb-3 small flex-grow-1">
-                        Многослойная картографическая среда для пространственного анализа территории, работы с тематическими слоями и оценки перспективных площадей.
+                    <p class="card-text text-muted card-desc flex-grow-1">
+                        Многослойная карта для анализа территории, работы с геологическими слоями, просмотра атрибутов объектов и выгрузки паспортов.
                     </p>
-                    <ul class="module-feature-list">
-                        <li><i class="bi bi-check2-circle"></i> Тематические слои и карты ИИ-прогнозов</li>
-                        <li><i class="bi bi-check2-circle"></i> Атрибутивные реестры и генерация PDF</li>
-                        <li><i class="bi bi-check2-circle"></i> Наложение локальных SHP, KML и GeoJSON</li>
-                    </ul>
                     <a href="/map" class="btn btn-geo w-100 rounded-3 d-flex align-items-center justify-content-center gap-2">
                         <span>Открыть интерактивную карту</span>
                         <i class="bi bi-arrow-right"></i>
@@ -313,24 +356,18 @@
                 </div>
             </div>
 
-            <!-- Модуль 2: Документация -->
+            <!-- Карточка 2: База знаний и документация -->
             <div class="col-md-4">
-                <div class="card service-card p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="card service-card">
+                    <div class="card-header-row">
                         <div class="card-icon-wrapper">
                             <i class="bi bi-journal-text"></i>
                         </div>
-                        <span class="module-tag">Модуль 02 • Регламенты</span>
+                        <h5 class="card-title fw-bold text-dark mb-0">База знаний и регламенты</h5>
                     </div>
-                    <h5 class="card-title fw-bold text-dark mb-2">База знаний и регламенты</h5>
-                    <p class="card-text text-muted mb-3 small flex-grow-1">
-                        Официальная документация портала, научно-методическое описание прогнозных моделей и руководство пользователя по работе с геоданными.
+                    <p class="card-text text-muted card-desc flex-grow-1">
+                        Официальная документация портала, описание прогнозных моделей, структура данных и руководство по работе с системой.
                     </p>
-                    <ul class="module-feature-list">
-                        <li><i class="bi bi-check2-circle"></i> Паспорт проекта и структура геоданных</li>
-                        <li><i class="bi bi-check2-circle"></i> Методика ИИ-прогнозирования и работы с ГИС</li>
-                        <li><i class="bi bi-check2-circle"></i> Регламент ролей (RBAC), дата-румов и CRM</li>
-                    </ul>
                     <a href="/docs" class="btn btn-geo w-100 rounded-3 d-flex align-items-center justify-content-center gap-2">
                         <span>Перейти к документации</span>
                         <i class="bi bi-file-earmark-text"></i>
@@ -338,32 +375,26 @@
                 </div>
             </div>
 
-            <!-- Модуль 3: Панель управления и CRM (Для роли 'admin') -->
+            <!-- Карточка 3: Управление аккаунтами и задачами (Для роли 'admin') -->
             {% if has_admin_access %}
             <div class="col-md-4">
-                <div class="card service-card card-admin p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="card service-card card-admin">
+                    <div class="card-header-row">
                         <div class="card-icon-wrapper" style="background-color: rgba(220, 53, 69, 0.1); color: #dc3545; border-color: rgba(220, 53, 69, 0.25);">
                             <i class="bi bi-sliders"></i>
                         </div>
-                        <span class="module-tag">Модуль 03 • Управление</span>
+                        <h5 class="card-title fw-bold text-dark mb-0">Аккаунты и задачи</h5>
                     </div>
-                    <h5 class="card-title fw-bold text-dark mb-2">Управление и CRM</h5>
-                    <p class="card-text text-muted mb-3 small flex-grow-1">
-                        Администрирование учетных записей и прав доступа к дата-румам, аудит безопасности и координация производственных задач лаборатории.
+                    <p class="card-text text-muted card-desc flex-grow-1">
+                        Управление пользователями и правами доступа к слоям, контроль выполнения поручений лаборатории, рейтинг и выгрузка рабочих карт.
                     </p>
-                    <ul class="module-feature-list">
-                        <li><i class="bi bi-check2-circle"></i> Управление ролями (RBAC) и слоями карты</li>
-                        <li><i class="bi bi-check2-circle"></i> Постановка задач, проверка отчетов и KPI</li>
-                        <li><i class="bi bi-check2-circle"></i> Таймлайн загрузки (Гант) и журнал логов</li>
-                    </ul>
                     <a href="/admin" class="btn btn-geo w-100 rounded-3 d-flex align-items-center justify-content-center gap-2 mb-2">
                         <i class="bi bi-shield-lock"></i>
                         <span>Панель администратора</span>
                     </a>
                     <div class="d-flex gap-2">
-                        <a href="/admin#crm" class="btn-sub-action flex-grow-1" title="Перейти сразу к доске задач CRM">
-                            <i class="bi bi-kanban"></i> Доска CRM
+                        <a href="/admin#crm" class="btn-sub-action flex-grow-1" title="Перейти сразу к задачам лаборатории">
+                            <i class="bi bi-kanban"></i> Задачи
                         </a>
                         <a href="/admin#timeline" class="btn-sub-action flex-grow-1" title="Открыть диаграмму Ганта">
                             <i class="bi bi-calendar3-range"></i> Таймлайн
@@ -373,24 +404,18 @@
             </div>
 
             {% elif is_worker_role %}
-            <!-- Модуль 3: Мои задачи CRM (Для роли 'worker' — Лаборант / Геолог) -->
+            <!-- Карточка 3: Мои задачи (Для роли 'worker') -->
             <div class="col-md-4">
-                <div class="card service-card card-worker p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="card service-card card-worker">
+                    <div class="card-header-row">
                         <div class="card-icon-wrapper" style="background-color: rgba(25, 135, 84, 0.1); color: #198754; border-color: rgba(25, 135, 84, 0.25);">
                             <i class="bi bi-kanban-fill"></i>
                         </div>
-                        <span class="module-tag">Модуль 03 • CRM</span>
+                        <h5 class="card-title fw-bold text-dark mb-0">Мои задачи</h5>
                     </div>
-                    <h5 class="card-title fw-bold text-dark mb-2">Мои задачи и KPI</h5>
-                    <p class="card-text text-muted mb-3 small flex-grow-1">
-                        Рабочее пространство сотрудника лаборатории для выполнения поручений, отправки отчетных материалов и отслеживания личных показателей.
+                    <p class="card-text text-muted card-desc flex-grow-1">
+                        Рабочее пространство сотрудника для получения поручений, отправки отчётов с файлами, контроля сроков и личной статистики.
                     </p>
-                    <ul class="module-feature-list">
-                        <li><i class="bi bi-check2-circle"></i> Дашборд эффективности и баллы за месяц</li>
-                        <li><i class="bi bi-check2-circle"></i> Прием задач и отправка отчетов с файлами</li>
-                        <li><i class="bi bi-check2-circle"></i> Контроль сроков и замечаний руководителя</li>
-                    </ul>
                     <a href="/profile#tasks" class="btn btn-geo w-100 rounded-3 d-flex align-items-center justify-content-center gap-2">
                         <span>Открыть мои задачи</span>
                         <i class="bi bi-check2-square"></i>
@@ -399,24 +424,18 @@
             </div>
 
             {% else %}
-            <!-- Модуль 3: Личный кабинет и безопасность (Для роли 'viewer' — Инвестор / Гость) -->
+            <!-- Карточка 3: Профиль и безопасность (Для роли 'viewer') -->
             <div class="col-md-4">
-                <div class="card service-card p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="card service-card">
+                    <div class="card-header-row">
                         <div class="card-icon-wrapper">
                             <i class="bi bi-person-lock"></i>
                         </div>
-                        <span class="module-tag">Модуль 03 • Профиль</span>
+                        <h5 class="card-title fw-bold text-dark mb-0">Профиль и безопасность</h5>
                     </div>
-                    <h5 class="card-title fw-bold text-dark mb-2">Профиль и безопасность</h5>
-                    <p class="card-text text-muted mb-3 small flex-grow-1">
-                        Управление параметрами вашей учетной записи, контроль срока действия лицензионного доступа и защита активных сеансов.
+                    <p class="card-text text-muted card-desc flex-grow-1">
+                        Сведения о вашей учётной записи, срок действия доступа, смена пароля и управление активными сеансами на других устройствах.
                     </p>
-                    <ul class="module-feature-list">
-                        <li><i class="bi bi-check2-circle"></i> Сведения о профиле и сроке действия доступа</li>
-                        <li><i class="bi bi-check2-circle"></i> Двухфакторная смена пароля через Email (2FA)</li>
-                        <li><i class="bi bi-check2-circle"></i> Принудительное завершение сторонних сессий</li>
-                    </ul>
                     <a href="/profile" class="btn btn-geo w-100 rounded-3 d-flex align-items-center justify-content-center gap-2">
                         <span>Настройки профиля</span>
                         <i class="bi bi-gear"></i>
@@ -429,15 +448,13 @@
     </div>
 
     <!-- Подвал страницы -->
-    <footer class="container text-center mt-5 pt-5 pb-3">
-        <hr class="mb-4 opacity-25">
-        <p class="text-muted small mb-0">
-            <i class="bi bi-c-circle me-1"></i> 2026 Веб-ГИС «Недра Забайкальского края» | ЗабГУ & ИГЕМ РАН.<br>
-            Разработано в лаборатории "Цифровых методов прогноза и мониторинга полезных ископаемых"<br>
-            Забайкальского государственного университета в рамках региональной программы <br>
-            "Приоритет 2030. Дальний Восток" национального проекта "Молодёжь и дети".<br>
+    <footer class="container text-center hub-footer">
+        <hr class="mb-3 opacity-25">
+        <p class="text-muted small mb-1" style="line-height: 1.45;">
+            <i class="bi bi-c-circle me-1"></i> 2026 Веб-ГИС «Недра Забайкальского края» | ЗабГУ и ИГЕМ РАН.<br>
+            Разработано в лаборатории «Цифровых методов прогноза и мониторинга полезных ископаемых» ЗабГУ в рамках региональной программы «Приоритет 2030. Дальний Восток» национального проекта «Молодёжь и дети».
         </p>
-        <p>
+        <p class="text-muted small mb-0">
             Контакты: stevesa@mail.ru
         </p>
     </footer>

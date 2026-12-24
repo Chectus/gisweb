@@ -82,7 +82,7 @@
                         data-bs-target="#pane-crm" 
                         type="button" 
                         role="tab">
-                    <i class="bi bi-kanban-fill me-2"></i>Управление задачами (CRM)
+                    <i class="bi bi-kanban-fill me-2"></i>Управление задачами
                     <span id="crm-review-badge" class="badge bg-warning text-dark ms-2 rounded-pill d-none" title="Ожидают проверки">0</span>
                 </button>
             </li>
@@ -93,7 +93,7 @@
                         data-bs-target="#pane-timeline" 
                         type="button" 
                         role="tab">
-                    <i class="bi bi-calendar3-range-fill me-2"></i>Таймлайн (Гант)
+                    <i class="bi bi-calendar3-range-fill me-2"></i>Таймлайн
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -231,7 +231,7 @@
                 <!-- Секция 2: Реестр активных учетных записей -->
                 <div class="admin-card mb-5" id="step-admin-table">
                     <div class="admin-card-header d-flex justify-content-between align-items-center">
-                        <h5 class="mb-0 fw-bold" style="color: var(--geo-dark);"><i class="bi bi-people-fill me-2" style="color: var(--geo-main);"></i>Активные учетные записи</h5>
+                        <h5 class="mb-0 fw-bold" style="color: var(--geo-dark);"><i class="bi bi-people-fill me-2" style="color: var(--geo-main);"></i>Учетные записи</h5>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -758,10 +758,10 @@
                                     <tr>
                                         <th style="width: 48px;">#</th>
                                         <th>Сотрудник / Отдел</th>
-                                        <th>Грейд</th>
-                                        <th class="text-center">Ср. балл (KPI)</th>
+                                        <th>Оценка</th>
+                                        <th class="text-center">Ср. балл</th>
                                         <th class="text-center">В срок</th>
-                                        <th class="text-center">Задачи / Срывы</th>
+                                        <th class="text-center">Задачи / Срывы / Доработки</th>
                                         <th class="text-end">Действия</th>
                                     </tr>
                                 </thead>
@@ -1872,7 +1872,7 @@
                     ? `<div class="management-risk-alert p-3 mb-3 small d-flex align-items-start gap-2">
                            <i class="bi bi-exclamation-diamond-fill fs-5 flex-shrink-0"></i>
                            <div>
-                               <div class="fw-bold mb-1">Системный риск постановки задачи</div>
+                               <div class="fw-bold mb-1">Проблемная задача</div>
                                <div>${escapeHtml(managementRiskReason)}</div>
                            </div>
                        </div>`
