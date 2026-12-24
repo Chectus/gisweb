@@ -758,7 +758,7 @@
                                     <tr>
                                         <th style="width: 48px;">#</th>
                                         <th>Сотрудник / Отдел</th>
-                                        <th class="text-center">Грейд</th>
+                                        <th>Грейд</th>
                                         <th class="text-center">Ср. балл (KPI)</th>
                                         <th class="text-center">В срок</th>
                                         <th class="text-center">Задачи / Срывы</th>
@@ -3002,15 +3002,15 @@
                                     @${escapeHtml(p.username || '')}${p.department ? ` · ${escapeHtml(p.department)}` : ''}
                                 </div>
                             </td>
-                            <td class="text-center">
-                                <div class="d-inline-flex align-items-center gap-2">
-                                    <span class="grade-box-sm ${getGradeColorClass(ch.color)}">${escapeHtml(ch.grade || 'N/A')}</span>
-                                    <span class="small text-muted d-none d-xl-inline">${escapeHtml(ch.title || '')}</span>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="grade-box-sm flex-shrink-0 ${getGradeColorClass(ch.color)}">${escapeHtml(ch.grade || 'N/A')}</span>
+                                    <span class="small text-muted d-none d-xl-inline lh-sm">${escapeHtml(ch.title || '')}</span>
                                 </div>
                             </td>
                             <td class="text-center">
                                 <span class="badge ${getScorePillClass(scoreVal)} rounded-pill px-3 py-1 fw-bold">${scoreStr}</span>
-                                ${sc.raw_avg_score !== null && sc.raw_avg_score !== undefined ? `<div class="text-muted" style="font-size: 0.68rem;">база ${sc.raw_avg_score}</div>` : ''}
+                                ${Number(sc.raw_avg_score) > 0 ? `<div class="text-muted" style="font-size: 0.68rem;">база ${sc.raw_avg_score}</div>` : ''}
                             </td>
                             <td class="text-center fw-medium">
                                 ${(cnt.completed_total > 0 || cnt.active_overdue > 0) && rt.on_time_rate !== null && rt.on_time_rate !== undefined ? `${Number(rt.on_time_rate).toFixed(0)}%` : '—'}
