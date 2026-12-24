@@ -415,11 +415,11 @@
                                 <div class="collapse mt-2" id="crmExcelParamsCollapse">
                                     <div class="row g-3 p-3 rounded-3 border bg-white">
                                         <div class="col-md-4">
-                                            <label class="form-label small fw-bold text-secondary mb-1">Направление (category)</label>
+                                            <label class="form-label small fw-bold text-secondary mb-1">Направление</label>
                                             <input type="text" class="form-control form-control-sm" id="crmTaskCategory" list="crmCategoriesList" placeholder="Веб-ГИС, Геология, ML...">
                                         </div>
                                         <div class="col-md-2">
-                                            <label class="form-label small fw-bold text-secondary mb-1">Ед. изм. (unit)</label>
+                                            <label class="form-label small fw-bold text-secondary mb-1">Ед. изм.</label>
                                             <select class="form-select form-select-sm" id="crmTaskUnit">
                                                 <option value="%" selected>%</option>
                                                 <option value="шт">шт</option>
@@ -427,11 +427,11 @@
                                             </select>
                                         </div>
                                         <div class="col-md-3">
-                                            <label class="form-label small fw-bold text-secondary mb-1">План (plan_value)</label>
+                                            <label class="form-label small fw-bold text-secondary mb-1">План</label>
                                             <input type="number" class="form-control form-control-sm" id="crmTaskPlanValue" step="any" min="0" placeholder="Авто: 100 (%) / 10 (шт)">
                                         </div>
                                         <div class="col-md-3">
-                                            <label class="form-label small fw-bold text-secondary mb-1">Вес в карте, % (weight)</label>
+                                            <label class="form-label small fw-bold text-secondary mb-1">Вес в карте, %</label>
                                             <input type="number" class="form-control form-control-sm" id="crmTaskWeight" step="any" min="0" max="100" placeholder="Авто по сложности">
                                         </div>
                                     </div>
@@ -478,7 +478,7 @@
                                 </select>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-bold text-secondary mb-1">Направление (category)</label>
+                                <label class="form-label small fw-bold text-secondary mb-1">Направление</label>
                                 <input type="text" class="form-control form-control-sm" id="filterCategory" list="crmCategoriesList" placeholder="Все направления">
                             </div>
                             <div class="col-md-2">
@@ -497,7 +497,7 @@
                         <div class="row g-2 mb-4 text-center">
                             <div class="col-6 col-md-3">
                                 <div class="p-2 border rounded-3 bg-white">
-                                    <small class="text-muted d-block fw-bold" style="font-size: 0.7rem;">НОВЫЕ (PENDING)</small>
+                                    <small class="text-muted d-block fw-bold" style="font-size: 0.7rem;">НОВЫЕ</small>
                                     <span class="fw-bold fs-5 text-secondary" id="crmCountPending">0</span>
                                 </div>
                             </div>
@@ -519,6 +519,18 @@
                                     <span class="fw-bold fs-5 text-success" id="crmCountCompleted">0</span>
                                 </div>
                             </div>
+                        </div>
+
+                        <!-- Компактная легенда статусов для точек исполнителей -->
+                        <div class="crm-status-legend d-flex flex-wrap align-items-center gap-3 mb-3 px-1">
+                            <span class="fw-semibold text-secondary">Статусы:</span>
+                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-pending" style="border-radius:50%;width:9px;height:9px;"></i> Не принята</span>
+                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-in_progress" style="border-radius:50%;width:9px;height:9px;"></i> В работе</span>
+                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-revision" style="border-radius:50%;width:9px;height:9px;"></i> На доработке</span>
+                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-review" style="border-radius:50%;width:9px;height:9px;"></i> На проверке</span>
+                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_on_time" style="border-radius:50%;width:9px;height:9px;"></i> Вовремя</span>
+                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-completed_late" style="border-radius:50%;width:9px;height:9px;"></i> С просрочкой</span>
+                            <span class="d-inline-flex align-items-center gap-1"><i class="timeline-legend-dot status-overdue" style="border-radius:50%;width:9px;height:9px;"></i> Просрочена</span>
                         </div>
 
                         <!-- Контейнер карточек задач -->
@@ -1636,7 +1648,7 @@
             return html;
         }
 
-        // Бейдж сложности задачи по complexity / complexity_label
+        // Спокойный нейтральный чип сложности задачи (цвет оставляем только для статусов)
         function getComplexityBadge(complexity, complexityLabel) {
             const c = Number(complexity || 1.0);
             let label = complexityLabel;
@@ -1646,13 +1658,17 @@
                 else if (c >= 1.5) label = 'Сложная (×1.5)';
                 else label = 'Стандартная (×1.0)';
             }
-            if (c >= 2.0) return `<span class="badge badge-comp-critical rounded-pill px-2 py-1"><i class="bi bi-fire me-1"></i>${escapeHtml(label)}</span>`;
-            if (c >= 1.5) return `<span class="badge badge-comp-hard rounded-pill px-2 py-1"><i class="bi bi-lightning-fill me-1"></i>${escapeHtml(label)}</span>`;
-            if (c <= 0.5) return `<span class="badge badge-comp-easy rounded-pill px-2 py-1">${escapeHtml(label)}</span>`;
-            return `<span class="badge badge-comp-normal rounded-pill px-2 py-1">${escapeHtml(label)}</span>`;
+            return `<span class="crm-meta-chip" title="Коэффициент сложности задачи (вес при расчёте общего KPI)">Сложность: ${escapeHtml(label)}</span>`;
         }
 
-        // Форматирование оценки с расшифровкой коэффициента (8.1/10 (оценка 9 × 0.9))
+        // Очистка технического префикса имени файла (task_8_user_19_20261222_092728_...)
+        function formatAttachmentDisplayName(rawName) {
+            if (!rawName) return 'Скачать файл';
+            const cleaned = String(rawName).replace(/^task_\d+_user_\d+_\d{8}_\d{6}_/i, '');
+            return cleaned || rawName;
+        }
+
+        // Понятная текстовая расшифровка оценки (для таблиц и тултипов)
         function formatScoreDisplay(obj) {
             const finalVal = (obj.final_score !== null && obj.final_score !== undefined) ? obj.final_score : obj.score;
             if (finalVal === null || finalVal === undefined) return null;
@@ -1660,9 +1676,25 @@
             const rawVal = obj.score;
             const coef = obj.timeliness_coef;
             if (rawVal !== null && rawVal !== undefined && coef !== null && coef !== undefined && Number(finalVal) !== Number(rawVal)) {
-                return `${finalVal}/10 (оценка ${rawVal} × ${coef})`;
+                const factorNote = (obj.revision_count && obj.revision_count > 0 && !obj.is_overdue) ? 'за дораб.' : 'за срок';
+                return `${finalVal}/10 (база ${rawVal} × ${coef} ${factorNote})`;
             }
             return `${finalVal}/10`;
+        }
+
+        // Контрастный бейдж итоговой оценки с понятным тултипом про коэффициент сроков/доработок
+        function formatScorePillHtml(obj) {
+            const finalVal = (obj.final_score !== null && obj.final_score !== undefined) ? obj.final_score : obj.score;
+            if (finalVal === null || finalVal === undefined) return '';
+
+            const rawVal = obj.score;
+            const coef = obj.timeliness_coef;
+            if (rawVal !== null && rawVal !== undefined && coef !== null && coef !== undefined && Number(finalVal) !== Number(rawVal)) {
+                const factorNote = (obj.revision_count && obj.revision_count > 0 && !obj.is_overdue) ? 'с уч. доработок' : 'коэф. срока';
+                const tooltip = `Исходная оценка руководителя ${rawVal}/10 × коэффициент соблюдения сроков и доработок ${coef} = ${finalVal}/10 (коэффициент сложности задачи учитывается отдельно в общем KPI)`;
+                return `<span class="crm-score-pill" title="${escapeHtml(tooltip)}"><i class="bi bi-star-fill"></i>${finalVal}/10 <span class="crm-score-formula">(база ${rawVal} × ${coef}, ${factorNote})</span></span>`;
+            }
+            return `<span class="crm-score-pill" title="Итоговая оценка выполнения задачи"><i class="bi bi-star-fill"></i>${finalVal}/10</span>`;
         }
 
         // Цветной класс бейджа балла сотрудника (ТЗ: >=8.5 зелёный, >=7 синий, >=5 оранжевый, <5 красный)
@@ -1686,7 +1718,7 @@
             if (task.is_group_task && assignees.length >= 2) {
                 const allOverdue = assignees.every(a => a.is_overdue);
                 const struggling = assignees.filter(a =>
-                    a.status !== 'completed' && (a.is_overdue || a.is_revision || resolveVisualStatus(a) === 'overdue')
+                    a.is_overdue || (a.status !== 'completed' && (a.is_revision || resolveVisualStatus(a) === 'overdue'))
                 ).length;
                 if (allOverdue || (struggling / assignees.length) >= 0.75) {
                     return 'Все или большинство исполнителей не укладываются в срок либо возвращены на доработку. Рекомендуется проверить ясность ТЗ, реалистичность дедлайна или декомпозировать задачу.';
@@ -1825,28 +1857,16 @@
                 const assignees = Array.isArray(task.assignees) ? task.assignees : [];
                 const isGroup = task.is_group_task === true;
 
-                const categoryBadge = task.category
-                    ? `<span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-2 py-1"><i class="bi bi-tag me-1"></i>${escapeHtml(task.category)}</span>`
+                // Нейтральные чипы метаданных (без радуги!)
+                const categoryChip = task.category
+                    ? `<span class="crm-meta-chip"><i class="bi bi-tag"></i>${escapeHtml(task.category)}</span>`
                     : '';
 
-                const revCount = Number(task.revision_count || 0);
-                const revisionBadge = (!isGroup && revCount > 0)
-                    ? `<span class="badge bg-warning bg-opacity-25 text-dark border border-warning rounded-pill px-2 py-1"><i class="bi bi-arrow-repeat me-1"></i>Доработок: ${revCount}</span>`
+                const groupProgressChip = (isGroup && task.progress)
+                    ? `<span class="crm-meta-chip"><i class="bi bi-people"></i>Готово: ${escapeHtml(task.progress.label)}</span>`
                     : '';
 
-                const groupProgressBadge = (isGroup && task.progress)
-                    ? `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1">
-                           <i class="bi bi-people-fill me-1"></i>Готово: ${escapeHtml(task.progress.label)}
-                       </span>`
-                    : '';
-
-                const singleScoreText = !isGroup ? formatScoreDisplay(task) : null;
-                const singleScoreBadge = singleScoreText
-                    ? `<span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">
-                           <i class="bi bi-star-fill me-1"></i>${escapeHtml(singleScoreText)}
-                       </span>`
-                    : '';
-
+                // Плашка системного риска для групповой задачи (показывается только при реальном массовом срыве)
                 const managementRiskReason = getManagementAlertReason(task);
                 const managementRiskHtml = managementRiskReason
                     ? `<div class="management-risk-alert p-3 mb-3 small d-flex align-items-start gap-2">
@@ -1858,30 +1878,23 @@
                        </div>`
                     : '';
 
+                // Чипы исполнителей: только точка статуса + имя + понятный тултип (без дублирования оценки и доработок)
                 let assigneesChipsHtml = '';
                 if (assignees.length > 0) {
                     const chips = assignees.map(a => {
                         const aStatus = resolveVisualStatus(a);
+                        const aStatusText = getStatusLabelRu(a);
                         const aName = a.full_name || a.username;
-                        const aScoreStr = formatScoreDisplay(a);
-                        const aScore = aScoreStr
-                            ? ` <span class="fw-bold text-warning ms-1"><i class="bi bi-star-fill"></i> ${escapeHtml(aScoreStr)}</span>`
-                            : '';
-                        const aRev = Number(a.revision_count || 0) > 0
-                            ? ` <span class="text-danger fw-bold ms-1" title="Возвраты на доработку">↻${a.revision_count}</span>`
-                            : '';
-
                         return `
-                            <span class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill border bg-light small">
-                                <i class="timeline-legend-dot status-${escapeHtml(aStatus)}" style="border-radius: 50%; width: 10px; height: 10px;"></i>
-                                <span class="fw-medium">${escapeHtml(aName)}</span>
-                                ${aScore}${aRev}
+                            <span class="crm-assignee-chip" title="${escapeHtml(aName)} — ${escapeHtml(aStatusText)}">
+                                <i class="timeline-legend-dot status-${escapeHtml(aStatus)}" style="border-radius: 50%; width: 9px; height: 9px;"></i>
+                                <span>${escapeHtml(aName)}</span>
                             </span>`;
                     }).join('');
 
                     assigneesChipsHtml = `
                         <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
-                            <span class="text-muted small"><i class="bi bi-people me-1"></i>Исполнители:</span>
+                            <span class="text-muted small">Исполнители:</span>
                             ${chips}
                         </div>`;
                 } else {
@@ -1890,168 +1903,214 @@
                         : (task.assignee_username || `ID ${task.assignee_id}`);
                     assigneesChipsHtml = `
                         <div class="text-muted small mt-1">
-                            <i class="bi bi-person-workspace me-1"></i>Исполнитель: <strong>${escapeHtml(singleName)}</strong>
+                            Исполнитель: <strong>${escapeHtml(singleName)}</strong>
                         </div>`;
                 }
 
+                // Свёрнутый по умолчанию спойлер отчётов и оценок исполнителей (без вложенных рамок-"матрёшек")
                 let reportsBlockHtml = '';
+                const reviewAssignees = assignees.filter(a => a.status === 'review');
+
                 if (assignees.length > 0) {
-                    const activeReports = assignees.filter(a => 
+                    const activeReports = assignees.filter(a =>
                         a.employee_report || a.has_attachment || a.reviewer_comment || a.is_revision || a.status === 'review' || a.status === 'completed'
                     );
 
                     if (activeReports.length > 0) {
                         const itemsHtml = activeReports.map(a => {
-                            const aStatus = resolveVisualStatus(a);
                             const aName = a.full_name ? `${a.full_name} (@${a.username})` : a.username;
-                            const aScoreStr = formatScoreDisplay(a);
-                            const aScorePill = aScoreStr
-                                ? `<span class="badge bg-warning text-dark rounded-pill ms-1"><i class="bi bi-star-fill me-1"></i>${escapeHtml(aScoreStr)}</span>`
-                                : '';
-                            const aRevBadge = Number(a.revision_count || 0) > 0
-                                ? `<span class="badge bg-light text-danger border rounded-pill ms-1">Доработок: ${a.revision_count}</span>`
+                            const aScorePill = formatScorePillHtml(a);
+                            const aRevChip = Number(a.revision_count || 0) > 0
+                                ? `<span class="crm-meta-chip" title="Количество возвратов на доработку"><i class="bi bi-arrow-repeat"></i>Доработок: ${a.revision_count}</span>`
                                 : '';
 
-                            const fileBtn = a.has_attachment
-                                ? `<div class="mt-2"><a href="${escapeHtml(a.attachment_url)}" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3 d-inline-flex align-items-center" style="font-size: 0.75rem;" target="_blank"><i class="bi bi-paperclip me-1"></i>${escapeHtml(a.attachment_name || 'Скачать файл')}</a></div>`
+                            // Спокойная ссылка-файл с очищенным именем (вне pre-wrap!)
+                            const cleanFileName = formatAttachmentDisplayName(a.attachment_name);
+                            const fileLinkHtml = a.has_attachment
+                                ? `<div><a href="${escapeHtml(a.attachment_url)}" class="crm-file-link" target="_blank" title="${escapeHtml(a.attachment_name || 'Скачать файл')}"><i class="bi bi-paperclip"></i><span class="crm-file-name">${escapeHtml(cleanFileName)}</span></a></div>`
                                 : '';
 
-                            const commentHtml = (a.is_revision || (a.reviewer_comment && a.reviewer_comment.trim() !== ''))
-                                ? `<div class="reviewer-comment-box mt-2 py-1 px-2 small">
-                                       <strong>Замечание руководителя:</strong> <span style="white-space: pre-wrap;">${escapeHtml(a.reviewer_comment || 'Возвращено на доработку')}</span>
-                                   </div>`
-                                : '';
+                            // Комментарий руководителя: оранжевый ТОЛЬКО для возврата на доработку, спокойный зелёный — для похвалы/отзыва
+                            let commentHtml = '';
+                            if (a.is_revision || resolveVisualStatus(a) === 'revision') {
+                                commentHtml = `
+                                    <div class="reviewer-comment-box mt-2 py-2 px-3 small">
+                                        <strong>Замечание к доработке:</strong> <span style="white-space: pre-wrap;">${escapeHtml(a.reviewer_comment || 'Возвращено на доработку')}</span>
+                                    </div>`;
+                            } else if (a.reviewer_comment && a.reviewer_comment.trim() !== '') {
+                                commentHtml = `
+                                    <div class="reviewer-comment-positive mt-2 small">
+                                        <strong>Комментарий руководителя:</strong> <span style="white-space: pre-wrap;">${escapeHtml(a.reviewer_comment)}</span>
+                                    </div>`;
+                            }
 
+                            // Консистентные кнопки действий внутри отчёта
                             let individualBtns = '';
                             if (a.status === 'review') {
                                 individualBtns = `
                                     <div class="d-flex flex-wrap gap-2 mt-2 justify-content-end">
-                                        <button type="button" class="btn btn-sm btn-success rounded-pill px-3 py-0 btn-crm-action" data-id="${task.id}" data-userid="${a.user_id}" data-action="approve">
-                                            <i class="bi bi-check2 me-1"></i>Принять у сотрудника
+                                        <button type="button" class="btn btn-sm btn-success rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-userid="${a.user_id}" data-action="approve">
+                                            <i class="bi bi-check2 me-1"></i>Принять и оценить
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-warning text-dark rounded-pill px-3 py-0 btn-crm-action" data-id="${task.id}" data-userid="${a.user_id}" data-action="reject">
-                                            <i class="bi bi-arrow-counterclockwise me-1"></i>Вернуть сотруднику
+                                        <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-userid="${a.user_id}" data-action="reject">
+                                            <i class="bi bi-arrow-counterclockwise me-1"></i>На доработку
                                         </button>
                                     </div>`;
                             } else if (a.status === 'completed') {
                                 individualBtns = `
                                     <div class="d-flex flex-wrap gap-2 mt-2 justify-content-end">
-                                        <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 py-0 btn-crm-action" data-id="${task.id}" data-userid="${a.user_id}" data-action="reject">
+                                        <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-userid="${a.user_id}" data-action="reject">
                                             <i class="bi bi-arrow-counterclockwise me-1"></i>Вернуть на доработку
                                         </button>
                                     </div>`;
                             }
 
                             return `
-                                <div class="bg-light rounded-3 p-3 border card-status-${escapeHtml(aStatus)}">
+                                <div class="crm-report-row">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                                        <span class="fw-bold small"><i class="bi bi-person-check me-1"></i>${escapeHtml(aName)} ${aRevBadge}</span>
-                                        <div class="d-flex flex-wrap align-items-center gap-1">${getStatusBadges(a)} ${aScorePill}</div>
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="fw-bold small">${escapeHtml(aName)}</span>
+                                            ${aRevChip}
+                                        </div>
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            ${getStatusBadges(a)}
+                                            ${aScorePill}
+                                        </div>
                                     </div>
-                                    ${(a.employee_report || a.has_attachment) ? `
-                                        <div class="small mt-1" style="white-space: pre-wrap;">${escapeHtml(a.employee_report || 'Файл без текстового комментария')}</div>
-                                        ${fileBtn}
-                                    ` : ''}
+                                    ${a.employee_report ? `<div class="small text-body mt-1" style="white-space: pre-wrap;">${escapeHtml(a.employee_report)}</div>` : ''}
+                                    ${fileLinkHtml}
                                     ${commentHtml}
                                     ${individualBtns}
                                 </div>`;
                         }).join('');
 
+                        const waitingHint = reviewAssignees.length > 0
+                            ? `<span class="badge status-review rounded-pill ms-1" style="font-size: 0.68rem;">Ждут проверки: ${reviewAssignees.length}</span>`
+                            : '';
+
+                        const collapseId = `crmReports_${task.id}`;
                         reportsBlockHtml = `
                             <div class="mb-3">
-                                <small class="text-muted fw-bold d-block mb-2" style="font-size: 0.72rem;">ОТЧЕТЫ ИСПОЛНИТЕЛЕЙ:</small>
-                                <div class="d-flex flex-column gap-2">${itemsHtml}</div>
+                                <button type="button" class="crm-reports-toggle" data-bs-toggle="collapse" data-bs-target="#${collapseId}" aria-expanded="false" aria-controls="${collapseId}">
+                                    <i class="bi bi-chat-left-text text-secondary"></i>
+                                    <span>Отчёты и оценки (${activeReports.length})</span>
+                                    ${waitingHint}
+                                    <i class="bi bi-chevron-down crm-chevron ms-1"></i>
+                                </button>
+                                <div class="collapse" id="${collapseId}">
+                                    <div class="crm-reports-list">${itemsHtml}</div>
+                                </div>
                             </div>`;
                     }
                 } else {
-                    if (task.is_revision || (task.reviewer_comment && task.reviewer_comment.trim() !== '')) {
-                        reportsBlockHtml += `
-                            <div class="reviewer-comment-box mb-3">
-                                <div class="fw-bold small mb-1">Замечание руководителя:</div>
-                                <div class="small" style="white-space: pre-wrap;">${escapeHtml(task.reviewer_comment)}</div>
-                            </div>`;
-                    }
-                    if (task.employee_report || task.has_attachment) {
-                        reportsBlockHtml += `
-                            <div class="bg-light rounded-3 p-3 mb-3 border">
-                                <small class="text-muted fw-bold d-block mb-1" style="font-size: 0.72rem;">ОТЧЕТ ИСПОЛНИТЕЛЯ:</small>
-                                <div class="small" style="white-space: pre-wrap;">${escapeHtml(task.employee_report || '')}</div>
-                                ${task.has_attachment ? `<div class="mt-2"><a href="${escapeHtml(task.attachment_url)}" class="btn btn-sm btn-outline-primary rounded-pill" target="_blank"><i class="bi bi-paperclip me-1"></i>${escapeHtml(task.attachment_name || 'Скачать файл')}</a></div>` : ''}
+                    // Fallback для старого формата без массива assignees
+                    const legacyScorePill = formatScorePillHtml(task);
+                    const legacyFileName = formatAttachmentDisplayName(task.attachment_name);
+                    if (task.employee_report || task.has_attachment || task.reviewer_comment || legacyScorePill) {
+                        const collapseId = `crmReports_${task.id}`;
+                        reportsBlockHtml = `
+                            <div class="mb-3">
+                                <button type="button" class="crm-reports-toggle" data-bs-toggle="collapse" data-bs-target="#${collapseId}" aria-expanded="false">
+                                    <i class="bi bi-chat-left-text text-secondary"></i>
+                                    <span>Отчёт и оценка</span>
+                                    <i class="bi bi-chevron-down crm-chevron ms-1"></i>
+                                </button>
+                                <div class="collapse" id="${collapseId}">
+                                    <div class="crm-reports-list">
+                                        <div class="crm-report-row">
+                                            ${legacyScorePill ? `<div class="mb-2">${legacyScorePill}</div>` : ''}
+                                            ${task.employee_report ? `<div class="small" style="white-space: pre-wrap;">${escapeHtml(task.employee_report)}</div>` : ''}
+                                            ${task.has_attachment ? `<div><a href="${escapeHtml(task.attachment_url)}" class="crm-file-link" target="_blank" title="${escapeHtml(task.attachment_name || 'Скачать файл')}"><i class="bi bi-paperclip"></i><span class="crm-file-name">${escapeHtml(legacyFileName)}</span></a></div>` : ''}
+                                            ${task.reviewer_comment ? `<div class="${task.is_revision ? 'reviewer-comment-box' : 'reviewer-comment-positive'} mt-2 small"><strong>${task.is_revision ? 'Замечание к доработке:' : 'Комментарий руководителя:'}</strong> <span style="white-space: pre-wrap;">${escapeHtml(task.reviewer_comment)}</span></div>` : ''}
+                                        </div>
+                                    </div>
+                                </div>
                             </div>`;
                     }
                 }
 
-                const hasAnyoneInReview = task.status === 'review' || assignees.some(a => a.status === 'review');
+                // Нижние кнопки карточки: НЕ дублируем индивидуальные действия!
+                // Массовые кнопки показываем ТОЛЬКО если на проверке одновременно 2+ человек.
                 let bottomActionsHtml = '';
 
-                if (hasAnyoneInReview) {
-                    const approveLabel = isGroup ? 'Принять у всех сдавших' : 'Оценить (1–10) и закрыть';
-                    const rejectLabel = isGroup ? 'Вернуть всем сдавшим' : 'Вернуть на доработку';
+                if (assignees.length === 0 && task.status === 'review') {
                     bottomActionsHtml += `
                         <button type="button" class="btn btn-sm btn-success rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-action="approve">
-                            <i class="bi bi-check2-all me-1"></i>${approveLabel}
+                            <i class="bi bi-check2 me-1"></i>Принять и оценить
                         </button>
-                        <button type="button" class="btn btn-sm btn-warning text-dark fw-medium rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-action="reject">
-                            <i class="bi bi-arrow-counterclockwise me-1"></i>${rejectLabel}
+                        <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-action="reject">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>На доработку
                         </button>`;
-                } else if (!isGroup && task.status === 'completed') {
+                } else if (assignees.length === 0 && task.status === 'completed') {
                     bottomActionsHtml += `
                         <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-action="reject">
                             <i class="bi bi-arrow-counterclockwise me-1"></i>Вернуть на доработку
                         </button>`;
+                } else if (reviewAssignees.length >= 2) {
+                    bottomActionsHtml += `
+                        <button type="button" class="btn btn-sm btn-success rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-action="approve">
+                            <i class="bi bi-check2-all me-1"></i>Принять у всех (${reviewAssignees.length})
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-action="reject">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>Вернуть всем (${reviewAssignees.length})
+                        </button>`;
+                }
+
+                const allCompleted = assignees.length > 0
+                    ? assignees.every(a => a.status === 'completed')
+                    : task.status === 'completed';
+
+                if (!allCompleted) {
+                    bottomActionsHtml += `
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-action="extend_deadline">
+                            <i class="bi bi-calendar-event me-1"></i>Продлить срок
+                        </button>`;
                 }
 
                 bottomActionsHtml += `
-                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 btn-crm-action" data-id="${task.id}" data-action="extend_deadline">
-                        <i class="bi bi-calendar-event me-1"></i>Продлить срок
-                    </button>
                     <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 btn-crm-delete" data-id="${task.id}">
                         <i class="bi bi-trash3 me-1"></i>Удалить
                     </button>`;
 
                 const excelMetaHtml = (task.plan_value !== null && task.plan_value !== undefined)
-                    ? `<div><i class="bi bi-file-earmark-spreadsheet me-1"></i>План: <strong>${task.plan_value} ${escapeHtml(task.unit || '%')}</strong>${task.weight ? ` (вес ${task.weight}%)` : ''}</div>`
+                    ? `<span><i class="bi bi-file-earmark-spreadsheet me-1"></i>План: <strong>${task.plan_value} ${escapeHtml(task.unit || '%')}</strong>${task.weight ? ` · вес ${task.weight}%` : ''}</span>`
                     : '';
 
                 return `
                     <div class="col-12">
                         <div class="card border shadow-sm rounded-4 card-status-${escapeHtml(vStatus)}">
-                            <div class="card-body p-4">
-                                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                                    <div>
-                                        <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
-                                            <span class="text-muted small fw-bold">#${task.id}</span>
-                                            ${getStatusBadges(task)}
-                                            ${getComplexityBadge(task.complexity, task.complexity_label)}
-                                            ${categoryBadge}
-                                            ${revisionBadge}
-                                            ${groupProgressBadge}
-                                        </div>
-                                        <h5 class="fw-bold mb-1" style="color: var(--geo-dark);">${escapeHtml(task.title)}</h5>
-                                        <div class="text-muted small">
-                                            <i class="bi bi-person-badge me-1"></i>Поручил: <strong>${escapeHtml(authorName)}</strong>
-                                        </div>
-                                        ${assigneesChipsHtml}
-                                    </div>
-                                    <div>${singleScoreBadge}</div>
+                            <div class="card-body p-3 p-md-4">
+                                <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
+                                    <span class="text-muted small fw-bold">#${task.id}</span>
+                                    ${getStatusBadges(task)}
+                                    ${getComplexityBadge(task.complexity, task.complexity_label)}
+                                    ${categoryChip}
+                                    ${groupProgressChip}
                                 </div>
 
-                                ${managementRiskHtml}
-                                ${task.description ? `<p class="text-muted small mb-3" style="white-space: pre-wrap;">${escapeHtml(task.description)}</p>` : ''}
+                                <h5 class="fw-bold mb-1" style="color: var(--geo-dark);">${escapeHtml(task.title)}</h5>
+                                <div class="text-muted small">
+                                    Поручил: <strong>${escapeHtml(authorName)}</strong>
+                                </div>
+                                ${assigneesChipsHtml}
+
+                                ${managementRiskHtml ? `<div class="mt-3">${managementRiskHtml}</div>` : ''}
+                                ${task.description ? `<p class="text-muted small mt-3 mb-3" style="white-space: pre-wrap;">${escapeHtml(task.description)}</p>` : '<div class="mt-3"></div>'}
 
                                 ${reportsBlockHtml}
 
-                                <div class="d-flex flex-wrap gap-3 text-muted small py-2 border-top border-bottom mb-3">
-                                    <div><i class="bi bi-calendar-plus me-1"></i>Создана: <strong>${escapeHtml(task.created_at || '—')}</strong></div>
-                                    <div class="${task.is_overdue ? 'text-danger fw-bold' : ''}">
-                                        <i class="bi bi-alarm me-1"></i>Дедлайн: <strong>${escapeHtml(task.deadline || 'Без срока')}</strong>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                                    <div class="d-flex flex-wrap gap-3 text-muted small">
+                                        <span><i class="bi bi-calendar-plus me-1"></i>${escapeHtml(task.created_at || '—')}</span>
+                                        <span class="${task.is_overdue && !allCompleted ? 'text-danger fw-bold' : ''}">
+                                            <i class="bi bi-alarm me-1"></i>Дедлайн: <strong>${escapeHtml(task.deadline || 'Без срока')}</strong>
+                                        </span>
+                                        ${excelMetaHtml}
+                                        ${task.completed_at ? `<span><i class="bi bi-check2-all me-1"></i>Завершена: <strong>${escapeHtml(task.completed_at)}</strong></span>` : ''}
                                     </div>
-                                    ${excelMetaHtml}
-                                    ${task.completed_at ? `<div><i class="bi bi-check2-all me-1"></i>Завершена: <strong>${escapeHtml(task.completed_at)}</strong></div>` : ''}
-                                </div>
-
-                                <div class="d-flex flex-wrap justify-content-end gap-2">
-                                    ${bottomActionsHtml}
+                                    <div class="d-flex flex-wrap gap-2">
+                                        ${bottomActionsHtml}
+                                    </div>
                                 </div>
                             </div>
                         </div>

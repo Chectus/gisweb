@@ -1122,3 +1122,198 @@ body.dark-theme .btn-close {
     width: 400px;
     max-width: 90vw;
 }
+
+/* ==============================================================
+   CRM: СПОКОЙНАЯ ИЕРАРХИЯ КАРТОЧЕК (БЕЗ ВИЗУАЛЬНОГО ШУМА)
+   ============================================================== */
+
+/* Нейтральные чипы метаданных (сложность, направление, прогресс, доработки) */
+.crm-meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    background-color: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+/* Спокойный чип участника задачи */
+.crm-assignee-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    background-color: #f8fafc;
+    color: var(--geo-text);
+    border: 1px solid #e2e8f0;
+}
+
+/* Контрастный бейдж итоговой оценки (WCAG AA/AAA) */
+.crm-score-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background-color: #fef3c7;
+    color: #78350f;
+    border: 1px solid #fcd34d;
+    white-space: nowrap;
+}
+
+.crm-score-formula {
+    font-weight: 500;
+    color: #92400e;
+    font-size: 0.72rem;
+}
+
+/* Спойлер отчётов исполнителей (свёрнут по умолчанию) */
+.crm-reports-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background-color: #f8fafc;
+    color: var(--geo-dark);
+    border: 1px solid #e2e8f0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+    cursor: pointer;
+}
+
+.crm-reports-toggle:hover {
+    background-color: var(--geo-light);
+    border-color: rgba(33, 112, 173, 0.3);
+}
+
+.crm-reports-toggle .crm-chevron {
+    transition: transform 0.2s ease;
+}
+
+.crm-reports-toggle[aria-expanded="true"] .crm-chevron {
+    transform: rotate(180deg);
+}
+
+/* Плоский список отчётов внутри спойлера (без «матрёшки» из вложенных рамок) */
+.crm-reports-list {
+    margin-top: 0.65rem;
+    border-top: 1px solid var(--geo-border);
+}
+
+.crm-report-row {
+    padding: 0.85rem 0.25rem;
+    border-bottom: 1px solid var(--geo-border);
+}
+
+.crm-report-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0.25rem;
+}
+
+/* Спокойная ссылка-вложение вместо яркой синей «пилюли» */
+.crm-file-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.45rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    text-decoration: none;
+    background-color: #f1f5f9;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    max-width: 100%;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.crm-file-link:hover {
+    background-color: #e2e8f0;
+    color: var(--geo-main);
+    border-color: #cbd5e1;
+}
+
+.crm-file-name {
+    display: inline-block;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+
+/* Положительный / нейтральный комментарий руководителя (не ошибка!) */
+.reviewer-comment-positive {
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-left: 3px solid #16a34a;
+    border-radius: 8px;
+    padding: 0.55rem 0.85rem;
+    color: #166534;
+}
+
+/* Компактная легенда статусов над доской CRM */
+.crm-status-legend {
+    font-size: 0.76rem;
+    color: var(--geo-text-muted);
+}
+
+/* Тёмная тема для новых спокойных компонентов CRM */
+body.dark-theme .crm-meta-chip {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #cbd5e1;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+body.dark-theme .crm-assignee-chip {
+    background-color: rgba(255, 255, 255, 0.05);
+    color: var(--geo-text);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+body.dark-theme .crm-score-pill {
+    background-color: rgba(245, 158, 11, 0.18);
+    color: #fde68a;
+    border-color: rgba(251, 191, 36, 0.35);
+}
+
+body.dark-theme .crm-score-formula {
+    color: #fcd34d;
+}
+
+body.dark-theme .crm-reports-toggle {
+    background-color: var(--geo-light);
+    color: var(--geo-text);
+    border-color: var(--geo-border);
+}
+
+body.dark-theme .crm-file-link {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #cbd5e1;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+body.dark-theme .crm-file-link:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+body.dark-theme .reviewer-comment-positive {
+    background-color: rgba(22, 163, 74, 0.14);
+    border-color: rgba(74, 222, 128, 0.25);
+    border-left-color: #22c55e;
+    color: #bbf7d0;
+}
